@@ -1,15 +1,27 @@
 //! Encrypted note vault — AES-256-GCM envelopes (`.tw`) + Keychain master key.
 //!
-//! No UI dependency. The Tauri (or other) shell calls these APIs; crypto and disk IO stay here.
+//! Raw notes are immutable. Derived nodes and nesting live in a separate
+//! encrypted tree index. No UI dependency — the Tauri shell calls these APIs.
 
 mod crypto;
+mod error;
+mod ids;
 mod keystore;
 mod migrate;
+mod node;
+mod note;
 mod paths;
+mod processor;
 mod store;
+mod tree;
+mod util;
 
 pub use crypto::{MasterKey, open as open_envelope, seal};
+pub use error::VaultError;
 pub use keystore::{KEYCHAIN_SERVICE, KEYCHAIN_USER, load_or_create_master_key};
 pub use migrate::{LEGACY_WORKSPACE_DIR, migrate_legacy_workspace};
+pub use node::{Node, NodeId, TreeNode};
+pub use note::{Note, NoteId};
 pub use paths::{app_data_dir, default_vault_root};
-pub use store::{NoteId, NoteMeta, NoteRecord, Vault, VaultError, title_from_body};
+pub use processor::{DefaultNoteProcessor, NoteProcessor, ProcessOutput, title_from_body};
+pub use store::Vault;

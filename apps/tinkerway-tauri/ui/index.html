@@ -15,9 +15,18 @@
         </button>
       </header>
 
-      <main class="capture" aria-label="Capture">
-        <div id="feed-scroll" class="feed-scroll">
-          <ul id="feed" class="feed" aria-label="Sent captures"></ul>
+      <main class="workspace" aria-label="Capture and tree">
+        <div id="board-scroll" class="board-scroll">
+          <section id="inbox-section" class="inbox-section" hidden>
+            <h2 class="section-label">Inbox</h2>
+            <ul id="inbox" class="inbox" aria-label="Unconverted captures"></ul>
+          </section>
+          <div class="tree-wrap">
+            <ul id="tree" class="tree" role="tree" aria-label="Derived notes"></ul>
+            <p id="empty-hint" class="empty-hint">
+              Capture a thought, then convert it to nest it here.
+            </p>
+          </div>
         </div>
 
         <div class="compose-dock">

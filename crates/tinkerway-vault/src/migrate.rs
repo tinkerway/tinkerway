@@ -3,7 +3,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::store::{Vault, VaultError};
+use crate::error::VaultError;
+use crate::store::Vault;
 
 /// Legacy cwd-relative plaintext notes folder from the first slice.
 pub const LEGACY_WORKSPACE_DIR: &str = ".tinkerway-workspace";
@@ -59,7 +60,7 @@ pub fn migrate_legacy_workspace(
         };
 
         match vault.read_note(&id) {
-            Ok(note) if note.body.trim_end() == body.trim_end() => {
+            Ok(note) if note.raw_text.trim_end() == body.trim_end() => {
                 fs::remove_file(&path).map_err(VaultError::from)?;
                 report.migrated += 1;
                 report.deleted += 1;
@@ -111,7 +112,7 @@ mod tests {
 
         let listed = vault.list_notes().unwrap();
         assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].title, "legacy secret note");
+        assert_eq!(listed[0].raw_text.trim_end(), "legacy secret note");
 
         let parent = legacy.parent().unwrap();
         let _ = fs::remove_dir_all(parent);
