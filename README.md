@@ -1,3 +1,5 @@
+> **Early alpha.** Not ready for use.
+
 # Tinkerway
 
 A home base for a maker, or a small team.
@@ -16,6 +18,8 @@ cargo run -p tinkerway-tauri
 If Tauri ACL files go missing under mbx, use `MBX_DISABLE=1 cargo run -p tinkerway-tauri`.
 
 ## Housekeeping
+
+We work like [Ampcode](https://ampcode.com): commits go straight to `main`. No pull requests.
 
 Secrets tooling (mise / hk / betterleaks): [`docs/dev-setup.md`](docs/dev-setup.md).
 
