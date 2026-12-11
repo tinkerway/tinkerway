@@ -1,12 +1,13 @@
-//! Tauri Demo v1 capture shell. Vault IO stays in `tinkerway-vault`.
-//! Commands return note DTOs only — never the master key.
+//! Tauri shell for capture, conversion, and the nested node tree.
+//! Vault IO stays in `tinkerway-vault`. Commands return DTOs only — never the master key.
 
 use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::State;
 use tinkerway_vault::{
-    migrate_legacy_workspace, NoteId, NoteRecord, Vault, VaultError,
+    migrate_legacy_workspace, DefaultNoteProcessor, NodeId, Note, NoteId, TreeNode, Vault,
+    VaultError,
 };
 
 struct VaultState {
@@ -15,20 +16,44 @@ struct VaultState {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct NoteRecordDto {
+struct NoteDto {
     id: String,
-    title: String,
-    body: String,
-    updated_unix: u64,
+    raw_text: String,
+    captured_at: u64,
 }
 
-impl From<NoteRecord> for NoteRecordDto {
-    fn from(n: NoteRecord) -> Self {
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TreeNodeDto {
+    id: String,
+    title: String,
+    parent_id: Option<String>,
+    child_ids: Vec<String>,
+    source_note_id: String,
+    created_at: u64,
+    children: Vec<TreeNodeDto>,
+}
+
+impl From<Note> for NoteDto {
+    fn from(n: Note) -> Self {
+        Self {
+            id: n.id.to_string(),
+            raw_text: n.raw_text,
+            captured_at: n.captured_at,
+        }
+    }
+}
+
+impl From<TreeNode> for TreeNodeDto {
+    fn from(n: TreeNode) -> Self {
         Self {
             id: n.id.to_string(),
             title: n.title,
-            body: n.body,
-            updated_unix: n.updated_unix,
+            parent_id: n.parent_id.map(|id| id.to_string()),
+            child_ids: n.child_ids.iter().map(|id| id.to_string()).collect(),
+            source_note_id: n.source_note_id.to_string(),
+            created_at: n.created_at,
+            children: n.children.into_iter().map(TreeNodeDto::from).collect(),
         }
     }
 }
@@ -59,36 +84,77 @@ fn with_vault_mut<R>(
     f(&mut vault).map_err(map_err)
 }
 
+fn processor() -> DefaultNoteProcessor {
+    DefaultNoteProcessor
+}
+
 #[tauri::command]
-fn list_notes(state: State<'_, VaultState>) -> Result<Vec<NoteRecordDto>, String> {
+fn capture_note(state: State<'_, VaultState>, raw_text: String) -> Result<String, String> {
+    with_vault_mut(&state, |vault| {
+        vault.capture_note(&raw_text).map(|id| id.to_string())
+    })
+}
+
+#[tauri::command]
+fn process_note(state: State<'_, VaultState>, note_id: String) -> Result<String, String> {
+    let id = NoteId::parse(&note_id).map_err(map_err)?;
+    with_vault_mut(&state, |vault| {
+        vault.process_note(&id, &processor()).map(|id| id.to_string())
+    })
+}
+
+#[tauri::command]
+fn list_unprocessed(state: State<'_, VaultState>) -> Result<Vec<NoteDto>, String> {
     with_vault(&state, |vault| {
         Ok(vault
-            .list_captures()?
+            .list_unprocessed()?
             .into_iter()
-            .map(NoteRecordDto::from)
+            .map(NoteDto::from)
             .collect())
     })
 }
 
 #[tauri::command]
-fn read_note(state: State<'_, VaultState>, id: String) -> Result<NoteRecordDto, String> {
-    let note_id = NoteId::parse(&id).map_err(map_err)?;
+fn list_tree(state: State<'_, VaultState>) -> Result<Vec<TreeNodeDto>, String> {
     with_vault(&state, |vault| {
-        vault.read_note(&note_id).map(NoteRecordDto::from)
+        Ok(vault.list_tree()?.into_iter().map(TreeNodeDto::from).collect())
     })
 }
 
 #[tauri::command]
-fn create_note(state: State<'_, VaultState>, body: String) -> Result<String, String> {
+fn add_subnode(
+    state: State<'_, VaultState>,
+    parent_id: String,
+    raw_text: String,
+) -> Result<String, String> {
+    let parent = NodeId::parse(&parent_id).map_err(map_err)?;
     with_vault_mut(&state, |vault| {
-        vault.create_note(&body).map(|id| id.to_string())
+        vault
+            .add_subnode(&parent, &raw_text, &processor())
+            .map(|id| id.to_string())
     })
 }
 
 #[tauri::command]
-fn update_note(state: State<'_, VaultState>, id: String, body: String) -> Result<(), String> {
-    let note_id = NoteId::parse(&id).map_err(map_err)?;
-    with_vault_mut(&state, |vault| vault.update_note(&note_id, &body))
+fn reparent_node(
+    state: State<'_, VaultState>,
+    node_id: String,
+    parent_id: Option<String>,
+) -> Result<(), String> {
+    let id = NodeId::parse(&node_id).map_err(map_err)?;
+    let parent = match parent_id.as_deref() {
+        None | Some("") => None,
+        Some(s) => Some(NodeId::parse(s).map_err(map_err)?),
+    };
+    with_vault_mut(&state, |vault| {
+        vault.reparent_node(&id, parent.as_ref())
+    })
+}
+
+#[tauri::command]
+fn get_source(state: State<'_, VaultState>, node_id: String) -> Result<NoteDto, String> {
+    let id = NodeId::parse(&node_id).map_err(map_err)?;
+    with_vault(&state, |vault| vault.get_source(&id).map(NoteDto::from))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -114,10 +180,13 @@ pub fn run() {
             vault: Mutex::new(vault),
         })
         .invoke_handler(tauri::generate_handler![
-            list_notes,
-            read_note,
-            create_note,
-            update_note
+            capture_note,
+            process_note,
+            list_unprocessed,
+            list_tree,
+            add_subnode,
+            reparent_node,
+            get_source
         ])
         .run(tauri::generate_context!())
         .expect("error while running tinkerway-tauri");

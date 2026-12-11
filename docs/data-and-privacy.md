@@ -2,11 +2,12 @@
 
 **Product rule:** private by default. Sibling apps on the same Mac must not read note bodies in plaintext.
 
-## Vault-first (Demo v1)
+## Vault-first
 
 | Piece | Rule |
 | --- | --- |
-| Note bodies at rest | **Ciphertext** — AES-256-GCM envelopes (`.tw`) + small line-oriented `manifest`. Not open `.md` as the vault. |
+| Note bodies at rest | **Ciphertext** — AES-256-GCM envelopes (`.tw`) + small line-oriented `manifest`. Raw notes are append-only. Not open `.md` as the vault. |
+| Node tree at rest | **Ciphertext** — one `tree.tw` envelope (same master key). Ordered parent/child links; no raw note files are moved. |
 | Master key | **OS keystore**: macOS Keychain entry `ai.tinkerway.app` / `vault-master-key` (32-byte key, hex). On Linux: Secret Service / keyutils via the same `keyring` API; if unavailable, a **0600** XDG file `…/ai.tinkerway.app/master-key` (dev/cloud VM fallback only). Never store the key in the vault folder or the repo. |
 | Vault root | Application Support / XDG: `…/ai.tinkerway.app/vault/` via `directories`. |
 | Prefs / paths | Plaintext JSON OK later (theme, last-selected id, vault root). |
@@ -23,11 +24,12 @@ Threat model (v0): resist casual filesystem browse and sync/backup of vault file
 ~/.local/share/ai.tinkerway.app/                  # Linux (XDG)
   master-key            # Linux fallback only (0600); Mac uses Keychain
   vault/
-    manifest            # TWMANIFEST header + note id / updated lines — no bodies
-    notes/<id>.tw       # TW01 || nonce || ciphertext+tag
+    manifest            # TWMANIFEST header + note id / captured_at — no bodies
+    notes/<id>.tw       # TW01 envelope; payload is immutable NTE1 (id, captured_at, raw_text)
+    tree.tw             # TW01 envelope; derived nodes + ordered child lists
 ```
 
-Titles are derived from the first words of the body and live **inside** the ciphertext; the list decrypts on unlock.
+Raw notes store verbatim text inside the ciphertext and are never rewritten. Titles live on derived nodes in `tree.tw`. Lists decrypt on unlock.
 
 ## Integrations are outbound only
 

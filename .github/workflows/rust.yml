@@ -42,5 +42,5 @@ jobs:
         run: cargo test -p tinkerway-vault
 
       # MBX_DISABLE: Tauri ACL permission files can vanish under mbx cache restore.
-      - name: cargo check (Tauri Demo v1)
+      - name: cargo check (Tauri)
         run: MBX_DISABLE=1 cargo check -p tinkerway-tauri

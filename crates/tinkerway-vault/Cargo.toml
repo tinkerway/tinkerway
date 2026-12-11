@@ -3,7 +3,7 @@ name = "tinkerway-vault"
 version = "0.1.0"
 edition = "2021"
 license = "LicenseRef-OSaasy"
-description = "Encrypted note vault IO — no UI framework"
+description = "Encrypted note vault and node tree IO — no UI framework"
 publish = false
 
 [dependencies]

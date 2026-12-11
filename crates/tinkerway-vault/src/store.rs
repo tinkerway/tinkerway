@@ -1,14 +1,17 @@
-//! Vault store: manifest + per-note `.tw` envelopes.
+//! Vault store: append-only encrypted notes + encrypted node tree index.
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use rand::RngCore;
-
-use crate::crypto::{self, hex_encode, MasterKey};
-use crate::keystore::{self, KeystoreError};
+use crate::crypto::MasterKey;
+use crate::error::VaultError;
+use crate::keystore;
+use crate::node::{Node, NodeId, TreeNode};
+use crate::note::{self, Note, NoteId};
+use crate::processor::NoteProcessor;
+use crate::tree::NodeTree;
+use crate::util::{now_unix, write_atomic};
 
 const MANIFEST_NAME: &str = "manifest";
 const NOTES_DIR: &str = "notes";
@@ -17,99 +20,9 @@ const MANIFEST_MAGIC: &str = "TWMANIFEST";
 const AEAD_ID: &str = "aes-256-gcm";
 const NOTE_EXT: &str = "tw";
 
-/// Opaque note id (32 hex chars from 16 random bytes).
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct NoteId(String);
-
-impl NoteId {
-    pub fn generate() -> Self {
-        let mut bytes = [0u8; 16];
-        rand::rngs::OsRng.fill_bytes(&mut bytes);
-        Self(hex_encode(&bytes))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    pub fn parse(s: &str) -> Result<Self, VaultError> {
-        let s = s.trim();
-        if s.len() != 32 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(VaultError::InvalidNoteId);
-        }
-        Ok(Self(s.to_ascii_lowercase()))
-    }
-}
-
-impl std::fmt::Display for NoteId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct NoteMeta {
-    pub id: NoteId,
-    pub title: String,
-    pub updated_unix: u64,
-}
-
-#[derive(Debug, Clone)]
-pub struct NoteRecord {
-    pub id: NoteId,
-    pub title: String,
-    pub body: String,
-    pub updated_unix: u64,
-}
-
-#[derive(Debug)]
-pub enum VaultError {
-    Io(io::Error),
-    Crypto(crypto::CryptoError),
-    Keystore(KeystoreError),
-    CorruptManifest(String),
-    InvalidNoteId,
-    NoteNotFound,
-    EmptyBody,
-}
-
-impl std::fmt::Display for VaultError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Io(e) => write!(f, "{e}"),
-            Self::Crypto(e) => write!(f, "{e}"),
-            Self::Keystore(e) => write!(f, "{e}"),
-            Self::CorruptManifest(msg) => write!(f, "corrupt manifest: {msg}"),
-            Self::InvalidNoteId => write!(f, "invalid note id"),
-            Self::NoteNotFound => write!(f, "note not found"),
-            Self::EmptyBody => write!(f, "note body is empty"),
-        }
-    }
-}
-
-impl std::error::Error for VaultError {}
-
-impl From<io::Error> for VaultError {
-    fn from(value: io::Error) -> Self {
-        Self::Io(value)
-    }
-}
-
-impl From<crypto::CryptoError> for VaultError {
-    fn from(value: crypto::CryptoError) -> Self {
-        Self::Crypto(value)
-    }
-}
-
-impl From<KeystoreError> for VaultError {
-    fn from(value: KeystoreError) -> Self {
-        Self::Keystore(value)
-    }
-}
-
 struct ManifestEntry {
     id: NoteId,
-    updated_unix: u64,
+    captured_at: u64,
 }
 
 struct Manifest {
@@ -123,6 +36,7 @@ pub struct Vault {
     root: PathBuf,
     key: MasterKey,
     manifest: Manifest,
+    tree: NodeTree,
 }
 
 impl Vault {
@@ -144,10 +58,12 @@ impl Vault {
         let root = root.into();
         fs::create_dir_all(root.join(NOTES_DIR))?;
         let manifest = load_or_init_manifest(&root)?;
+        let tree = NodeTree::load_or_empty(&root, &key)?;
         Ok(Self {
             root,
             key,
             manifest,
+            tree,
         })
     }
 
@@ -155,92 +71,150 @@ impl Vault {
         &self.root
     }
 
-    /// List captures newest-first. One decrypt per note (title + body).
-    pub fn list_captures(&self) -> Result<Vec<NoteRecord>, VaultError> {
+    /// List captured notes newest-first. One decrypt per note.
+    pub fn list_notes(&self) -> Result<Vec<Note>, VaultError> {
         let mut out = Vec::with_capacity(self.manifest.notes.len());
         for entry in &self.manifest.notes {
-            match self.read_payload(&entry.id) {
-                Ok((title, body)) => out.push(NoteRecord {
+            match self.read_note(&entry.id) {
+                Ok(note) => out.push(note),
+                Err(_) => out.push(Note {
                     id: entry.id.clone(),
-                    title,
-                    body,
-                    updated_unix: entry.updated_unix,
-                }),
-                Err(_) => out.push(NoteRecord {
-                    id: entry.id.clone(),
-                    title: "(unreadable)".into(),
-                    body: String::new(),
-                    updated_unix: entry.updated_unix,
+                    raw_text: String::new(),
+                    captured_at: entry.captured_at,
                 }),
             }
         }
         out.sort_by(|a, b| {
-            b.updated_unix
-                .cmp(&a.updated_unix)
+            b.captured_at
+                .cmp(&a.captured_at)
                 .then_with(|| a.id.as_str().cmp(b.id.as_str()))
         });
         Ok(out)
     }
 
-    /// List note metadata newest-first (derived from [`list_captures`]).
-    pub fn list_notes(&self) -> Result<Vec<NoteMeta>, VaultError> {
+    /// Captures that do not yet have a derived node.
+    pub fn list_unprocessed(&self) -> Result<Vec<Note>, VaultError> {
         Ok(self
-            .list_captures()?
+            .list_notes()?
             .into_iter()
-            .map(|n| NoteMeta {
-                id: n.id,
-                title: n.title,
-                updated_unix: n.updated_unix,
-            })
+            .filter(|n| self.tree.node_for_source(&n.id).is_none())
             .collect())
     }
 
-    pub fn read_note(&self, id: &NoteId) -> Result<NoteRecord, VaultError> {
-        let (title, body) = self.read_payload(id)?;
-        let updated_unix = self
+    pub fn read_note(&self, id: &NoteId) -> Result<Note, VaultError> {
+        if !self.manifest.notes.iter().any(|n| n.id == *id) {
+            return Err(VaultError::NoteNotFound);
+        }
+        let path = self.note_path(id);
+        if !path.is_file() {
+            return Err(VaultError::NoteNotFound);
+        }
+        let envelope = fs::read(path)?;
+        let plaintext = crate::crypto::open(&self.key, &envelope)?;
+        let captured_at = self
             .manifest
             .notes
             .iter()
             .find(|n| n.id == *id)
-            .map(|n| n.updated_unix)
+            .map(|n| n.captured_at)
             .unwrap_or(0);
-        Ok(NoteRecord {
-            id: id.clone(),
-            title,
-            body,
-            updated_unix,
-        })
+        note::decode_note(id, captured_at, &plaintext)
     }
 
-    /// Create a note from body text. Title = first words of body.
-    pub fn create_note(&mut self, body: &str) -> Result<NoteId, VaultError> {
-        let body = normalize_body(body)?;
-        let title = title_from_body(&body);
+    /// Capture raw text verbatim into a new `.tw` envelope. Never rewritten.
+    pub fn capture_note(&mut self, raw_text: &str) -> Result<NoteId, VaultError> {
+        note::reject_empty(raw_text)?;
         let id = NoteId::generate();
-        let updated = now_unix()?;
-        self.write_payload(&id, &title, &body)?;
+        let captured_at = now_unix()?;
+        let note = Note {
+            id: id.clone(),
+            raw_text: raw_text.to_string(),
+            captured_at,
+        };
+        self.write_new_note(&note)?;
         self.manifest.notes.push(ManifestEntry {
             id: id.clone(),
-            updated_unix: updated,
+            captured_at,
         });
         save_manifest(&self.root, &self.manifest)?;
         Ok(id)
     }
 
-    /// Update body (and derived title) for an existing note.
-    pub fn update_note(&mut self, id: &NoteId, body: &str) -> Result<(), VaultError> {
-        if !self.manifest.notes.iter().any(|n| n.id == *id) {
-            return Err(VaultError::NoteNotFound);
+    /// Alias used by legacy migrate. Same as [`Self::capture_note`].
+    pub fn create_note(&mut self, body: &str) -> Result<NoteId, VaultError> {
+        self.capture_note(body)
+    }
+
+    /// Single-pass conversion: derive a root node from an immutable note.
+    /// Idempotent — a note already in the tree returns its existing node.
+    pub fn process_note(
+        &mut self,
+        note_id: &NoteId,
+        processor: &dyn NoteProcessor,
+    ) -> Result<NodeId, VaultError> {
+        if let Some(existing) = self.tree.node_for_source(note_id) {
+            return Ok(existing.id.clone());
         }
-        let body = normalize_body(body)?;
-        let title = title_from_body(&body);
-        let updated = now_unix()?;
-        self.write_payload(id, &title, &body)?;
-        if let Some(entry) = self.manifest.notes.iter_mut().find(|n| n.id == *id) {
-            entry.updated_unix = updated;
+        self.derive_node(note_id, None, processor)
+    }
+
+    /// Capture a new note, convert it, and attach it as an ordered child.
+    pub fn add_subnode(
+        &mut self,
+        parent_id: &NodeId,
+        raw_text: &str,
+        processor: &dyn NoteProcessor,
+    ) -> Result<NodeId, VaultError> {
+        if self.tree.get(parent_id).is_none() {
+            return Err(VaultError::NodeNotFound);
         }
-        save_manifest(&self.root, &self.manifest)?;
-        Ok(())
+        let note_id = self.capture_note(raw_text)?;
+        self.derive_node(&note_id, Some(parent_id), processor)
+    }
+
+    pub fn reparent_node(
+        &mut self,
+        node_id: &NodeId,
+        new_parent_id: Option<&NodeId>,
+    ) -> Result<(), VaultError> {
+        self.tree.reparent(node_id, new_parent_id)?;
+        self.tree.save(&self.root, &self.key)
+    }
+
+    pub fn list_tree(&self) -> Result<Vec<TreeNode>, VaultError> {
+        self.tree.forest()
+    }
+
+    pub fn get_node(&self, id: &NodeId) -> Result<Node, VaultError> {
+        self.tree.get(id).cloned().ok_or(VaultError::NodeNotFound)
+    }
+
+    /// Immutable source note for a derived node.
+    pub fn get_source(&self, node_id: &NodeId) -> Result<Note, VaultError> {
+        let node = self.tree.get(node_id).ok_or(VaultError::NodeNotFound)?;
+        self.read_note(&node.source_note_id)
+    }
+
+    fn derive_node(
+        &mut self,
+        note_id: &NoteId,
+        parent_id: Option<&NodeId>,
+        processor: &dyn NoteProcessor,
+    ) -> Result<NodeId, VaultError> {
+        let note = self.read_note(note_id)?;
+        let output = processor.process(&note)?;
+        let node = Node {
+            id: NodeId::generate(),
+            title: output.title,
+            parent_id: parent_id.cloned(),
+            child_ids: Vec::new(),
+            source_note_id: note.id,
+            created_at: now_unix()?,
+        };
+        let id = node.id.clone();
+        self.tree.insert(node)?;
+        self.tree.save(&self.root, &self.key)?;
+        Ok(id)
     }
 
     fn note_path(&self, id: &NoteId) -> PathBuf {
@@ -249,75 +223,18 @@ impl Vault {
             .join(format!("{}.{NOTE_EXT}", id.as_str()))
     }
 
-    fn read_payload(&self, id: &NoteId) -> Result<(String, String), VaultError> {
-        let path = self.note_path(id);
-        if !path.is_file() {
-            return Err(VaultError::NoteNotFound);
+    fn write_new_note(&self, note: &Note) -> Result<(), VaultError> {
+        let path = self.note_path(&note.id);
+        if path.exists() {
+            return Err(VaultError::Io(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "note file already exists",
+            )));
         }
-        let envelope = fs::read(path)?;
-        let plaintext = crypto::open(&self.key, &envelope)?;
-        decode_payload(&plaintext)
+        let plaintext = note::encode_note(note);
+        let envelope = crate::crypto::seal(&self.key, &plaintext)?;
+        write_atomic(&path, &envelope)
     }
-
-    fn write_payload(&self, id: &NoteId, title: &str, body: &str) -> Result<(), VaultError> {
-        let plaintext = encode_payload(title, body);
-        let envelope = crypto::seal(&self.key, &plaintext)?;
-        write_atomic(&self.note_path(id), &envelope)?;
-        Ok(())
-    }
-}
-
-/// Title from the first line / first ~8 words of the body.
-pub fn title_from_body(body: &str) -> String {
-    let first_line = body.lines().next().unwrap_or("").trim();
-    if first_line.is_empty() {
-        return "Untitled".into();
-    }
-    let words: Vec<&str> = first_line.split_whitespace().take(8).collect();
-    let mut title = words.join(" ");
-    if title.chars().count() > 60 {
-        title = title.chars().take(57).collect::<String>() + "…";
-    }
-    if words.len() == 8 && first_line.split_whitespace().count() > 8 {
-        title.push('…');
-    }
-    title
-}
-
-fn normalize_body(body: &str) -> Result<String, VaultError> {
-    let trimmed = body.trim_end();
-    if trimmed.trim().is_empty() {
-        return Err(VaultError::EmptyBody);
-    }
-    Ok(trimmed.to_string())
-}
-
-fn encode_payload(title: &str, body: &str) -> Vec<u8> {
-    // title_len:u32 BE | title utf-8 | body utf-8
-    let title_bytes = title.as_bytes();
-    let mut out = Vec::with_capacity(4 + title_bytes.len() + body.len());
-    let len = title_bytes.len() as u32;
-    out.extend_from_slice(&len.to_be_bytes());
-    out.extend_from_slice(title_bytes);
-    out.extend_from_slice(body.as_bytes());
-    out
-}
-
-fn decode_payload(bytes: &[u8]) -> Result<(String, String), VaultError> {
-    if bytes.len() < 4 {
-        return Err(VaultError::Crypto(crypto::CryptoError::InvalidEnvelope));
-    }
-    let title_len = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
-    if 4 + title_len > bytes.len() {
-        return Err(VaultError::Crypto(crypto::CryptoError::InvalidEnvelope));
-    }
-    let title = std::str::from_utf8(&bytes[4..4 + title_len])
-        .map_err(|_| VaultError::Crypto(crypto::CryptoError::InvalidEnvelope))?
-        .to_string();
-    let body = std::str::from_utf8(&bytes[4 + title_len..])
-        .map_err(|_| VaultError::Crypto(crypto::CryptoError::InvalidEnvelope))?
-        .to_string();
-    Ok((title, body))
 }
 
 fn load_or_init_manifest(root: &Path) -> Result<Manifest, VaultError> {
@@ -339,28 +256,13 @@ fn save_manifest(root: &Path, manifest: &Manifest) -> Result<(), VaultError> {
     write_atomic(&root.join(MANIFEST_NAME), render_manifest(manifest).as_bytes())
 }
 
-fn write_atomic(path: &Path, data: &[u8]) -> Result<(), VaultError> {
-    let tmp = path.with_file_name(format!(
-        "{}.tmp",
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .ok_or_else(|| VaultError::Io(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "bad vault path",
-            )))?
-    ));
-    fs::write(&tmp, data)?;
-    fs::rename(&tmp, path)?;
-    Ok(())
-}
-
 fn render_manifest(manifest: &Manifest) -> String {
     let mut out = format!(
         "{MANIFEST_MAGIC} {} {}\n",
         manifest.version, manifest.aead
     );
     for n in &manifest.notes {
-        out.push_str(&format!("{} {}\n", n.id.as_str(), n.updated_unix));
+        out.push_str(&format!("{} {}\n", n.id.as_str(), n.captured_at));
     }
     out
 }
@@ -394,13 +296,10 @@ fn parse_manifest(text: &str) -> Result<Manifest, VaultError> {
         let id_str = cols
             .next()
             .ok_or_else(|| VaultError::CorruptManifest("note missing id".into()))?;
-        let updated = cols
-            .next()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(0);
+        let captured_at = cols.next().and_then(|s| s.parse().ok()).unwrap_or(0);
         notes.push(ManifestEntry {
             id: NoteId::parse(id_str)?,
-            updated_unix: updated,
+            captured_at,
         });
     }
     Ok(Manifest {
@@ -410,17 +309,14 @@ fn parse_manifest(text: &str) -> Result<Manifest, VaultError> {
     })
 }
 
-fn now_unix() -> Result<u64, VaultError> {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .map_err(|e| VaultError::Io(io::Error::other(e)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::crypto::MasterKey;
+    use crate::processor::DefaultNoteProcessor;
+    use crate::tree::TREE_FILE;
     use std::env;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_vault() -> PathBuf {
         let mut dir = env::temp_dir();
@@ -432,45 +328,184 @@ mod tests {
         dir
     }
 
+    fn note_file(root: &Path, id: &NoteId) -> PathBuf {
+        root.join(NOTES_DIR).join(format!("{}.{NOTE_EXT}", id.as_str()))
+    }
+
     #[test]
-    fn create_list_read_update() {
+    fn capture_is_verbatim_and_immutable() {
         let dir = temp_vault();
         let key = MasterKey::generate();
-        let mut vault = Vault::open_with_key(&dir, key).unwrap();
-
-        let id = vault
-            .create_note("Hello world\n\nMore markdown here.")
-            .unwrap();
-        let listed = vault.list_notes().unwrap();
-        assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].title, "Hello world");
-        assert_eq!(listed[0].id, id);
+        let mut vault = Vault::open_with_key(&dir, key.clone()).unwrap();
+        let processor = DefaultNoteProcessor;
+        let raw = "  keep  this\nexactly\n";
+        let id = vault.capture_note(raw).unwrap();
+        let path = note_file(&dir, &id);
+        let before = fs::read(&path).unwrap();
+        assert!(before.starts_with(b"TW01"));
+        assert!(!String::from_utf8_lossy(&before).contains("keep  this"));
 
         let note = vault.read_note(&id).unwrap();
-        assert_eq!(note.body, "Hello world\n\nMore markdown here.");
+        assert_eq!(note.raw_text, raw);
 
+        let node_id = vault.process_note(&id, &processor).unwrap();
         vault
-            .update_note(&id, "Updated title line\nbody")
+            .add_subnode(&node_id, "child thought", &processor)
             .unwrap();
-        let listed = vault.list_notes().unwrap();
-        assert_eq!(listed[0].title, "Updated title line");
-        assert_eq!(vault.read_note(&id).unwrap().body, "Updated title line\nbody");
+        let child = &vault.list_tree().unwrap()[0].children[0];
+        vault.reparent_node(&child.id, None).unwrap();
+        vault.get_source(&node_id).unwrap();
 
-        let raw = fs::read(dir.join("notes").join(format!("{id}.tw"))).unwrap();
-        assert!(raw.starts_with(b"TW01"));
-        assert!(!String::from_utf8_lossy(&raw).contains("Updated title"));
+        let after = fs::read(&path).unwrap();
+        assert_eq!(before, after);
+        assert!(path.is_file());
+        assert_eq!(vault.read_note(&id).unwrap().raw_text, raw);
 
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn title_from_first_words() {
-        assert_eq!(title_from_body("one two three"), "one two three");
+    fn process_is_deterministic_and_idempotent() {
+        let dir = temp_vault();
+        let mut vault = Vault::open_with_key(&dir, MasterKey::generate()).unwrap();
+        let processor = DefaultNoteProcessor;
+        let id = vault
+            .capture_note("  Meet  on 2024-1-5 about rust")
+            .unwrap();
+        let a = vault.process_note(&id, &processor).unwrap();
+        let b = vault.process_note(&id, &processor).unwrap();
+        assert_eq!(a, b);
+        let node = vault.get_node(&a).unwrap();
+        assert_eq!(node.title, "Meet on 2024-01-05 about rust");
+        assert_eq!(node.source_note_id, id);
+        assert!(node.parent_id.is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn nesting_keeps_child_order() {
+        let dir = temp_vault();
+        let key = MasterKey::generate();
+        let mut vault = Vault::open_with_key(&dir, key.clone()).unwrap();
+        let p = DefaultNoteProcessor;
+        let root = vault.capture_note("Project").unwrap();
+        let root_node = vault.process_note(&root, &p).unwrap();
+        let a = vault.add_subnode(&root_node, "first child", &p).unwrap();
+        let b = vault.add_subnode(&root_node, "second child", &p).unwrap();
+        let c = vault.add_subnode(&root_node, "third child", &p).unwrap();
+        drop(vault);
+        let vault = Vault::open_with_key(&dir, key).unwrap();
+        let forest = vault.list_tree().unwrap();
+        assert_eq!(forest.len(), 1);
+        let kids: Vec<_> = forest[0]
+            .children
+            .iter()
+            .map(|n| (n.id.clone(), n.title.as_str()))
+            .collect();
         assert_eq!(
-            title_from_body("a b c d e f g h i j"),
-            "a b c d e f g h…"
+            kids,
+            vec![
+                (a.clone(), "first child"),
+                (b.clone(), "second child"),
+                (c.clone(), "third child"),
+            ]
         );
-        assert_eq!(title_from_body("   \n"), "Untitled");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reparent_moves_node_and_preserves_source() {
+        let dir = temp_vault();
+        let mut vault = Vault::open_with_key(&dir, MasterKey::generate()).unwrap();
+        let p = DefaultNoteProcessor;
+        let left_note = vault.capture_note("Left").unwrap();
+        let left = vault.process_note(&left_note, &p).unwrap();
+        let right_note = vault.capture_note("Right").unwrap();
+        let right = vault.process_note(&right_note, &p).unwrap();
+        let child = vault.add_subnode(&left, "move me", &p).unwrap();
+        let source_before = vault.get_source(&child).unwrap();
+
+        vault.reparent_node(&child, Some(&right)).unwrap();
+        let forest = vault.list_tree().unwrap();
+        assert!(forest.iter().find(|n| n.id == left).unwrap().children.is_empty());
+        let right_node = forest.iter().find(|n| n.id == right).unwrap();
+        assert_eq!(right_node.children.len(), 1);
+        assert_eq!(right_node.children[0].id, child);
+        assert_eq!(right_node.children[0].parent_id.as_ref(), Some(&right));
+
+        let source_after = vault.get_source(&child).unwrap();
+        assert_eq!(source_before, source_after);
+        assert_eq!(source_after.raw_text, "move me");
+
+        vault.reparent_node(&child, None).unwrap();
+        let roots: Vec<_> = vault.list_tree().unwrap().into_iter().map(|n| n.id).collect();
+        assert_eq!(roots, vec![left, right, child]);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reparent_rejects_cycles() {
+        let dir = temp_vault();
+        let mut vault = Vault::open_with_key(&dir, MasterKey::generate()).unwrap();
+        let p = DefaultNoteProcessor;
+        let root_note = vault.capture_note("Root").unwrap();
+        let root = vault.process_note(&root_note, &p).unwrap();
+        let child = vault.add_subnode(&root, "Child", &p).unwrap();
+        let err = vault.reparent_node(&root, Some(&child)).unwrap_err();
+        assert!(matches!(err, VaultError::Cycle));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn get_source_reads_immutable_raw_note() {
+        let dir = temp_vault();
+        let mut vault = Vault::open_with_key(&dir, MasterKey::generate()).unwrap();
+        let p = DefaultNoteProcessor;
+        let raw = "Original words.\nNot the title.";
+        let note_id = vault.capture_note(raw).unwrap();
+        let node_id = vault.process_note(&note_id, &p).unwrap();
+        let source = vault.get_source(&node_id).unwrap();
+        assert_eq!(source.id, note_id);
+        assert_eq!(source.raw_text, raw);
+        assert_eq!(vault.get_node(&node_id).unwrap().title, "Original words.");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unprocessed_inbox_then_convert() {
+        let dir = temp_vault();
+        let mut vault = Vault::open_with_key(&dir, MasterKey::generate()).unwrap();
+        let p = DefaultNoteProcessor;
+        let a = vault.capture_note("inbox a").unwrap();
+        let b = vault.capture_note("inbox b").unwrap();
+        assert_eq!(vault.list_unprocessed().unwrap().len(), 2);
+        vault.process_note(&a, &p).unwrap();
+        let leftover: Vec<_> = vault
+            .list_unprocessed()
+            .unwrap()
+            .into_iter()
+            .map(|n| n.id)
+            .collect();
+        assert_eq!(leftover, vec![b]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tree_index_is_ciphertext_separate_from_notes() {
+        let dir = temp_vault();
+        let key = MasterKey::generate();
+        let mut vault = Vault::open_with_key(&dir, key.clone()).unwrap();
+        let p = DefaultNoteProcessor;
+        let secret = vault.capture_note("secret tree title").unwrap();
+        vault.process_note(&secret, &p).unwrap();
+        let tree_bytes = fs::read(dir.join(TREE_FILE)).unwrap();
+        assert!(tree_bytes.starts_with(b"TW01"));
+        assert!(!tree_bytes.windows(6).any(|w| w == b"secret"));
+        assert!(Vault::open_with_key(&dir, MasterKey::generate()).is_err());
+        let reopened = Vault::open_with_key(&dir, key).unwrap();
+        assert_eq!(reopened.list_tree().unwrap()[0].title, "secret tree title");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -478,7 +513,7 @@ mod tests {
         let dir = temp_vault();
         let mut vault = Vault::open_with_key(&dir, MasterKey::generate()).unwrap();
         assert!(matches!(
-            vault.create_note("   "),
+            vault.capture_note("   "),
             Err(VaultError::EmptyBody)
         ));
         let _ = fs::remove_dir_all(&dir);
@@ -489,14 +524,33 @@ mod tests {
         let dir = temp_vault();
         let key = MasterKey::generate();
         let mut vault = Vault::open_with_key(&dir, key.clone()).unwrap();
-        let id = vault.create_note("super secret content").unwrap();
-        let path = dir.join("notes").join(format!("{id}.tw"));
+        let id = vault.capture_note("super secret content").unwrap();
+        let path = note_file(&dir, &id);
         let bytes = fs::read(&path).unwrap();
         assert!(!bytes.windows(6).any(|w| w == b"secret"));
 
         let vault2 = Vault::open_with_key(&dir, MasterKey::generate()).unwrap();
         assert!(vault2.read_note(&id).is_err());
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    struct FailProcessor;
+
+    impl NoteProcessor for FailProcessor {
+        fn process(&self, _note: &Note) -> Result<crate::processor::ProcessOutput, VaultError> {
+            Err(VaultError::Process("nope".into()))
+        }
+    }
+
+    #[test]
+    fn processor_error_does_not_write_a_node() {
+        let dir = temp_vault();
+        let mut vault = Vault::open_with_key(&dir, MasterKey::generate()).unwrap();
+        let id = vault.capture_note("ok").unwrap();
+        assert!(vault.process_note(&id, &FailProcessor).is_err());
+        assert!(vault.list_tree().unwrap().is_empty());
+        assert_eq!(vault.list_unprocessed().unwrap()[0].id, id);
         let _ = fs::remove_dir_all(&dir);
     }
 }

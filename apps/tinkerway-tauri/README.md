@@ -1,8 +1,8 @@
 # tinkerway-tauri
 
-**Demo v1 capture** on [Tauri 2](https://v2.tauri.app/): a messaging-shaped feed for thoughts. Compose at the bottom; sent items stack and scroll above. Capture only (no replies, folders, or tags). Same encrypted vault (`tinkerway-vault`); the master key stays in Rust and never reaches the webview.
+Capture a thought, convert it into a nested tree, and click a node to read the original words. Same encrypted vault (`tinkerway-vault`); the master key stays in Rust and never reaches the webview.
 
-![Demo v1 capture](demo.png)
+![Capture window](demo.png)
 
 How to run:
 
@@ -13,9 +13,9 @@ cargo run -p tinkerway-tauri
 
 If mise wraps Cargo with mbx and Tauri ACL permission files go missing, use the escape hatch: `MBX_DISABLE=1 cargo run -p tinkerway-tauri`.
 
-- Window ~1200×800: brand header, scrollable feed, growing compose + arrow Send.
-- **Enter** sends; **Shift+Enter** newline. Draft stays off the feed until Send.
-- Long rows clamp to ~3 lines; click opens a read-only modal titled with the item's timestamp (**Esc** / close).
+- Window ~1200×800: brand header, inbox + collapsible tree, growing compose + arrow Send.
+- **Enter** sends; **Shift+Enter** newline. Draft stays off the board until Send.
+- Send puts a raw capture in **Inbox**. **Convert** turns it into a tree node. **+** on a row captures a child. **→** / **←** reparent. Click a node for the immutable original (**Esc** / close).
 - Commands only; the webview never receives the master key.
 
 Architecture: [`docs/architecture.md`](../../docs/architecture.md). Privacy: [`docs/data-and-privacy.md`](../../docs/data-and-privacy.md). Capture UX: [`docs/notes-ui.md`](../../docs/notes-ui.md).
@@ -59,10 +59,10 @@ CI on Ubuntu caches Cargo with `Swatinem/rust-cache`, runs `cargo test -p tinker
 
 ## Demo path
 
-1. Type in **What's new?** (**Shift+Enter** = newline; field grows). Draft stays off the feed until Send.
-2. **Enter** or the arrow — thought appears above; field clears.
-3. Click a clamped row → full text in a modal with the timestamp; **Esc** / × closes.
-4. Feed scrolls when full; compose stays at the bottom.
+1. Type in **What's new?** (**Shift+Enter** = newline; field grows). Draft stays off the board until Send.
+2. **Enter** or the arrow — thought appears in Inbox; field clears.
+3. **Convert** — derived node shows in the tree. Click it → original text in a modal; **Esc** / × closes.
+4. **+** on a node, type, Send — nested child. Disclosure collapses children. **→** / **←** move a node.
 
 ## Workspace note
 
