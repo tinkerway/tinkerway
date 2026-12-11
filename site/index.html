@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>tinkerway</title>
-  <meta name="description" content="build something. anything. whatever you want.">
+  <title>Tinkerway — The personal OS</title>
+  <meta name="description" content="Tinkerway is the personal OS. Organize your life, your work, and everything in between.">
   <style>
     :root { color-scheme: light; }
     html, body { margin: 0; min-height: 100%; background: #fff; color: #111; }
@@ -26,10 +26,40 @@
       font-size: 1.75rem;
       line-height: 1.25;
       letter-spacing: -0.03em;
+      margin: 0 0 0.75rem;
+    }
+    .sub {
+      font-size: 1.125rem;
+      line-height: 1.4;
+      letter-spacing: -0.02em;
       margin: 0 0 1.5rem;
+      color: #111;
     }
     p { font-size: 1rem; line-height: 1.5; margin: 0 0 1rem; color: #444; }
-    p.lead { margin-bottom: 1.5rem; color: #111; }
+    p.lead { margin-bottom: 0; color: #111; }
+    .pillars {
+      margin: 2rem 0 0;
+    }
+    .pillars section {
+      padding: 1.25rem 0 0;
+      margin: 0;
+      border-top: 1px solid #e6e6e6;
+    }
+    .pillars section + section {
+      margin-top: 1.25rem;
+    }
+    .pillars h2 {
+      font-weight: 500;
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+      margin: 0 0 0.25rem;
+    }
+    .pillars p {
+      margin: 0 0 1.25rem;
+    }
+    .pillars section:last-child p {
+      margin-bottom: 0;
+    }
     figure {
       margin: 2rem 0;
     }
@@ -41,15 +71,29 @@
     }
     .links { margin-top: 2rem; }
     a { color: #111; }
+    code { white-space: nowrap; }
   </style>
 </head>
 <body>
   <main>
     <h1>tinkerway</h1>
-    <p class="line">build something. anything. whatever you want.</p>
-    <p class="lead">A home base for a maker. Capture thoughts first. Nest them when you are ready.</p>
-    <p>Type at the bottom. Send seals the original into an input stream. Convert turns a queued capture into a nested tree. Click a node to read the words you actually typed.</p>
-    <p>Words stay on your machine. Tauri shell, Rust vault, encrypted local <code>.tw</code> files, key in the OS keychain. Nothing leaves the device for this demo.</p>
+    <p class="line">The personal OS.</p>
+    <p class="sub">Organize your life, your work, and everything in between.</p>
+    <p class="lead">Everything is a node in one living tree — with you at the root. People, notes, work, and agents all live in the same place.</p>
+    <div class="pillars">
+      <section>
+        <h2>You at the root</h2>
+        <p>One tree for life, work, and everything. You sit at the top.</p>
+      </section>
+      <section>
+        <h2>Raw notes in, structured nodes out</h2>
+        <p>Capture first, without folders. The original source stays intact.</p>
+      </section>
+      <section>
+        <h2>People and agents inside</h2>
+        <p>They live in the same tree, scoped to the exact branch they belong to.</p>
+      </section>
+    </div>
     <figure>
       <img
         src="demo.png"
@@ -58,6 +102,7 @@
         alt="Tinkerway window: input stream with queued and organized captures"
       >
     </figure>
+    <p>Words stay on your machine. Tauri shell, Rust vault, encrypted local <code>.tw</code> files, key in the OS keychain. Nothing leaves the device for this demo.</p>
     <p class="links"><a href="https://github.com/tinkerway/tinkerway">Source</a></p>
   </main>
 </body>

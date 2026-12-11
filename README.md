@@ -2,9 +2,9 @@
 
 # Tinkerway
 
-A home base for a maker, or a small team.
+The personal OS.
 
-You type whatever is in your head. The app keeps the context, turns it into an experiment or a project, and hands the next piece to a person or to a tool you already use. The home base is a folder of files you own.
+Organize your life, your work, and everything in between. Everything is a node in one living tree — with you at the root. People, notes, work, and agents all live in the same place. The home base is a folder of files you own.
 
 ## App
 
