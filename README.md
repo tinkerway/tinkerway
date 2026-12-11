@@ -8,7 +8,7 @@ You type whatever is in your head. The app keeps the context, turns it into an e
 
 ## App
 
-Capture a thought, convert it into a nested tree, and click a node to read the original words. Raw captures stay sealed and unchanged in encrypted `.tw` files (OS keystore master key). Desktop shell under [`apps/tinkerway-tauri`](apps/tinkerway-tauri/) ([Tauri 2](https://v2.tauri.app/) + system webview + plain HTML/CSS/JS); vault IO in [`crates/tinkerway-vault`](crates/tinkerway-vault/) with no UI types. Run: [`apps/tinkerway-tauri/README.md`](apps/tinkerway-tauri/README.md). Norms: [`docs/`](docs/).
+Capture a thought, read the whole input stream, convert a queued item into a nested tree, and click a node to read the original words. Raw captures stay sealed and unchanged in encrypted `.tw` files (OS keystore master key). Desktop shell under [`apps/tinkerway-tauri`](apps/tinkerway-tauri/) ([Tauri 2](https://v2.tauri.app/) + system webview + plain HTML/CSS/JS); vault IO in [`crates/tinkerway-vault`](crates/tinkerway-vault/) with no UI types. Run: [`apps/tinkerway-tauri/README.md`](apps/tinkerway-tauri/README.md). Norms: [`docs/`](docs/).
 
 ```bash
 mise install

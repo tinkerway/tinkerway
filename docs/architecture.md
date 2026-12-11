@@ -26,8 +26,11 @@ Workspace members (and defaults) are `apps/tinkerway-tauri` and `crates/tinkerwa
 ## Notes vs nodes
 
 - A **Note** is an immutable capture (`id`, `raw_text`, `captured_at`) sealed in `notes/<id>.tw`. After capture the file is never moved or rewritten.
+- The **input stream** is every note in chronological order, each marked **Queued** or **Organized** (linked `node_id` + title). Conversion does not drop a capture from the stream.
 - A **Node** is a derived view (`id`, `title`, `parent_id`, `child_ids`, `source_note_id`, `created_at`). Nesting lives in a separate encrypted `tree.tw` index.
 - Conversion is a single pass through a `NoteProcessor` trait. The default processor is deterministic (title, whitespace, dates). An LLM pass can replace it later without changing storage or UI.
+
+The UI keeps two layers: **Stream** (immutable history) and **Tree** (organized nest).
 
 ## What not to do
 

@@ -13,20 +13,66 @@
           <img src="tinkerway-icon.png" width="32" height="32" alt="" />
           <span class="brand-name">Tinkerway</span>
         </button>
+        <div class="layers" role="tablist" aria-label="Stream and tree">
+          <button
+            type="button"
+            class="layer-tab"
+            id="tab-stream"
+            role="tab"
+            aria-selected="true"
+            aria-controls="layer-stream"
+            data-layer="stream"
+          >
+            Stream
+            <span id="stream-queued" class="layer-count" hidden></span>
+          </button>
+          <button
+            type="button"
+            class="layer-tab"
+            id="tab-tree"
+            role="tab"
+            aria-selected="false"
+            aria-controls="layer-tree"
+            data-layer="tree"
+          >
+            Tree
+          </button>
+        </div>
       </header>
 
-      <main class="workspace" aria-label="Capture and tree">
+      <main class="workspace" aria-label="Capture, stream, and tree">
         <div id="board-scroll" class="board-scroll">
-          <section id="inbox-section" class="inbox-section" hidden>
-            <h2 class="section-label">Inbox</h2>
-            <ul id="inbox" class="inbox" aria-label="Unconverted captures"></ul>
-          </section>
-          <div class="tree-wrap">
-            <ul id="tree" class="tree" role="tree" aria-label="Derived notes"></ul>
-            <p id="empty-hint" class="empty-hint">
-              Capture a thought, then convert it to nest it here.
+          <section
+            id="layer-stream"
+            class="layer is-active"
+            role="tabpanel"
+            aria-labelledby="tab-stream"
+          >
+            <ul id="stream" class="stream" aria-label="Input stream"></ul>
+            <p id="stream-empty" class="empty-hint">
+              Capture a thought. It stays in this stream, even after you organize it.
             </p>
-          </div>
+          </section>
+
+          <section
+            id="layer-tree"
+            class="layer"
+            role="tabpanel"
+            aria-labelledby="tab-tree"
+            hidden
+          >
+            <p id="tree-queued-hint" class="queued-hint" hidden>
+              <button type="button" class="text-action" id="btn-open-stream">
+                Open Stream
+              </button>
+            </p>
+            <div class="tree-wrap">
+              <ul id="tree" class="tree" role="tree" aria-label="Derived notes"></ul>
+              <p id="empty-hint" class="empty-hint">
+                Convert a queued capture from Stream, then nest it here.
+              </p>
+            </div>
+          </section>
         </div>
 
         <div class="compose-dock">
