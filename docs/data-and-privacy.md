@@ -29,7 +29,7 @@ Threat model (v0): resist casual filesystem browse and sync/backup of vault file
     tree.tw             # TW01 envelope; derived nodes + ordered child lists
 ```
 
-Raw notes store verbatim text inside the ciphertext and are never rewritten. Titles live on derived nodes in `tree.tw`. Lists decrypt on unlock.
+Raw notes store verbatim text inside the ciphertext and are never rewritten. Titles live on derived nodes in `tree.tw`. The input stream lists every capture (queued or organized) after unlock. Lists decrypt on unlock.
 
 ## Integrations are outbound only
 

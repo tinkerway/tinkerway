@@ -10,6 +10,7 @@ use crate::keystore;
 use crate::node::{Node, NodeId, TreeNode};
 use crate::note::{self, Note, NoteId};
 use crate::processor::NoteProcessor;
+use crate::stream::{StreamItem, StreamStatus};
 use crate::tree::NodeTree;
 use crate::util::{now_unix, write_atomic};
 
@@ -99,6 +100,46 @@ impl Vault {
             .into_iter()
             .filter(|n| self.tree.node_for_source(&n.id).is_none())
             .collect())
+    }
+
+    /// Full append-only input stream: every capture, oldest first.
+    ///
+    /// Converted notes stay in the stream as [`StreamStatus::Organized`]. Raw
+    /// `.tw` files are only read — never moved or rewritten.
+    pub fn list_stream(&self) -> Result<Vec<StreamItem>, VaultError> {
+        let mut items = Vec::with_capacity(self.manifest.notes.len());
+        for (index, entry) in self.manifest.notes.iter().enumerate() {
+            let note = match self.read_note(&entry.id) {
+                Ok(note) => note,
+                Err(_) => Note {
+                    id: entry.id.clone(),
+                    raw_text: String::new(),
+                    captured_at: entry.captured_at,
+                },
+            };
+            let status = match self.tree.node_for_source(&note.id) {
+                Some(node) => StreamStatus::Organized {
+                    node_id: node.id.clone(),
+                    title: node.title.clone(),
+                },
+                None => StreamStatus::Queued,
+            };
+            items.push((
+                index,
+                StreamItem {
+                    id: note.id,
+                    raw_text: note.raw_text,
+                    captured_at: note.captured_at,
+                    status,
+                },
+            ));
+        }
+        items.sort_by(|a, b| {
+            a.1.captured_at
+                .cmp(&b.1.captured_at)
+                .then(a.0.cmp(&b.0))
+        });
+        Ok(items.into_iter().map(|(_, item)| item).collect())
     }
 
     pub fn read_note(&self, id: &NoteId) -> Result<Note, VaultError> {
@@ -488,6 +529,119 @@ mod tests {
             .map(|n| n.id)
             .collect();
         assert_eq!(leftover, vec![b]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stream_is_chronological_oldest_first() {
+        let dir = temp_vault();
+        let mut vault = Vault::open_with_key(&dir, MasterKey::generate()).unwrap();
+        let first = vault.capture_note("first capture").unwrap();
+        let second = vault.capture_note("second capture").unwrap();
+        let third = vault.capture_note("third capture").unwrap();
+
+        let stream = vault.list_stream().unwrap();
+        let ids: Vec<_> = stream.iter().map(|item| item.id.clone()).collect();
+        assert_eq!(ids, vec![first, second, third]);
+        assert!(stream.iter().all(|item| item.is_queued()));
+        for window in stream.windows(2) {
+            assert!(window[0].captured_at <= window[1].captured_at);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stream_marks_queued_and_organized_with_node_link() {
+        let dir = temp_vault();
+        let mut vault = Vault::open_with_key(&dir, MasterKey::generate()).unwrap();
+        let p = DefaultNoteProcessor;
+        let queued_id = vault.capture_note("still waiting").unwrap();
+        let organized_id = vault
+            .capture_note("  Meet  on 2024-1-5 about rust")
+            .unwrap();
+        let later_id = vault.capture_note("after the meeting").unwrap();
+        let node_id = vault.process_note(&organized_id, &p).unwrap();
+
+        let stream = vault.list_stream().unwrap();
+        assert_eq!(stream.len(), 3);
+        assert_eq!(stream[0].id, queued_id);
+        assert_eq!(stream[0].raw_text, "still waiting");
+        assert!(matches!(stream[0].status, StreamStatus::Queued));
+        assert_eq!(stream[1].id, organized_id);
+        assert_eq!(stream[1].raw_text, "  Meet  on 2024-1-5 about rust");
+        match &stream[1].status {
+            StreamStatus::Organized {
+                node_id: linked,
+                title,
+            } => {
+                assert_eq!(linked, &node_id);
+                assert_eq!(title, "Meet on 2024-01-05 about rust");
+            }
+            StreamStatus::Queued => panic!("expected organized status"),
+        }
+        assert_eq!(stream[1].node_id(), Some(&node_id));
+        assert_eq!(
+            stream[1].node_title(),
+            Some("Meet on 2024-01-05 about rust")
+        );
+        assert_eq!(stream[2].id, later_id);
+        assert!(stream[2].is_queued());
+
+        let leftover: Vec<_> = vault
+            .list_unprocessed()
+            .unwrap()
+            .into_iter()
+            .map(|n| n.id)
+            .collect();
+        assert_eq!(leftover.len(), 2);
+        assert!(leftover.contains(&queued_id));
+        assert!(leftover.contains(&later_id));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stream_keeps_organized_items_and_nested_children() {
+        let dir = temp_vault();
+        let mut vault = Vault::open_with_key(&dir, MasterKey::generate()).unwrap();
+        let p = DefaultNoteProcessor;
+        let parent_note = vault.capture_note("Project").unwrap();
+        let parent_node = vault.process_note(&parent_note, &p).unwrap();
+        let child_node = vault
+            .add_subnode(&parent_node, "first child", &p)
+            .unwrap();
+        let child_source = vault.get_source(&child_node).unwrap();
+
+        let stream = vault.list_stream().unwrap();
+        assert_eq!(stream.len(), 2);
+        assert_eq!(stream[0].id, parent_note);
+        assert_eq!(stream[0].node_id(), Some(&parent_node));
+        assert_eq!(stream[0].node_title(), Some("Project"));
+        assert_eq!(stream[1].id, child_source.id);
+        assert_eq!(stream[1].raw_text, "first child");
+        assert_eq!(stream[1].node_id(), Some(&child_node));
+        assert_eq!(stream[1].node_title(), Some("first child"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn listing_the_stream_does_not_rewrite_raw_notes() {
+        let dir = temp_vault();
+        let mut vault = Vault::open_with_key(&dir, MasterKey::generate()).unwrap();
+        let p = DefaultNoteProcessor;
+        let raw = "  keep  this\nexactly\n";
+        let id = vault.capture_note(raw).unwrap();
+        let path = note_file(&dir, &id);
+        let before = fs::read(&path).unwrap();
+
+        let _ = vault.list_stream().unwrap();
+        vault.process_note(&id, &p).unwrap();
+        let stream = vault.list_stream().unwrap();
+        assert_eq!(stream.len(), 1);
+        assert_eq!(stream[0].raw_text, raw);
+        assert!(!stream[0].is_queued());
+
+        let after = fs::read(&path).unwrap();
+        assert_eq!(before, after);
         let _ = fs::remove_dir_all(&dir);
     }
 

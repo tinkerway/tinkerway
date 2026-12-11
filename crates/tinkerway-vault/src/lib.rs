@@ -1,7 +1,8 @@
 //! Encrypted note vault — AES-256-GCM envelopes (`.tw`) + Keychain master key.
 //!
-//! Raw notes are immutable. Derived nodes and nesting live in a separate
-//! encrypted tree index. No UI dependency — the Tauri shell calls these APIs.
+//! Raw notes are immutable. The input stream lists every capture in order.
+//! Derived nodes and nesting live in a separate encrypted tree index. No UI
+//! dependency — the Tauri shell calls these APIs.
 
 mod crypto;
 mod error;
@@ -13,6 +14,7 @@ mod note;
 mod paths;
 mod processor;
 mod store;
+mod stream;
 mod tree;
 mod util;
 
@@ -25,3 +27,4 @@ pub use note::{Note, NoteId};
 pub use paths::{app_data_dir, default_vault_root};
 pub use processor::{DefaultNoteProcessor, NoteProcessor, ProcessOutput, title_from_body};
 pub use store::Vault;
+pub use stream::{StreamItem, StreamStatus};

@@ -1,4 +1,4 @@
-//! Tauri shell for capture, conversion, and the nested node tree.
+//! Tauri shell for the input stream and nested node tree.
 //! Vault IO stays in `tinkerway-vault`. Commands return DTOs only — never the master key.
 
 use std::sync::Mutex;
@@ -6,8 +6,8 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::State;
 use tinkerway_vault::{
-    migrate_legacy_workspace, DefaultNoteProcessor, NodeId, Note, NoteId, TreeNode, Vault,
-    VaultError,
+    migrate_legacy_workspace, DefaultNoteProcessor, NodeId, Note, NoteId, StreamItem, StreamStatus,
+    TreeNode, Vault, VaultError,
 };
 
 struct VaultState {
@@ -20,6 +20,23 @@ struct NoteDto {
     id: String,
     raw_text: String,
     captured_at: u64,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum StreamStatusDto {
+    Queued,
+    #[serde(rename_all = "camelCase")]
+    Organized { node_id: String, title: String },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StreamItemDto {
+    id: String,
+    raw_text: String,
+    captured_at: u64,
+    status: StreamStatusDto,
 }
 
 #[derive(Serialize)]
@@ -40,6 +57,29 @@ impl From<Note> for NoteDto {
             id: n.id.to_string(),
             raw_text: n.raw_text,
             captured_at: n.captured_at,
+        }
+    }
+}
+
+impl From<StreamStatus> for StreamStatusDto {
+    fn from(status: StreamStatus) -> Self {
+        match status {
+            StreamStatus::Queued => Self::Queued,
+            StreamStatus::Organized { node_id, title } => Self::Organized {
+                node_id: node_id.to_string(),
+                title,
+            },
+        }
+    }
+}
+
+impl From<StreamItem> for StreamItemDto {
+    fn from(item: StreamItem) -> Self {
+        Self {
+            id: item.id.to_string(),
+            raw_text: item.raw_text,
+            captured_at: item.captured_at,
+            status: StreamStatusDto::from(item.status),
         }
     }
 }
@@ -115,6 +155,17 @@ fn list_unprocessed(state: State<'_, VaultState>) -> Result<Vec<NoteDto>, String
 }
 
 #[tauri::command]
+fn list_stream(state: State<'_, VaultState>) -> Result<Vec<StreamItemDto>, String> {
+    with_vault(&state, |vault| {
+        Ok(vault
+            .list_stream()?
+            .into_iter()
+            .map(StreamItemDto::from)
+            .collect())
+    })
+}
+
+#[tauri::command]
 fn list_tree(state: State<'_, VaultState>) -> Result<Vec<TreeNodeDto>, String> {
     with_vault(&state, |vault| {
         Ok(vault.list_tree()?.into_iter().map(TreeNodeDto::from).collect())
@@ -183,6 +234,7 @@ pub fn run() {
             capture_note,
             process_note,
             list_unprocessed,
+            list_stream,
             list_tree,
             add_subnode,
             reparent_node,

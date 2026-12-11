@@ -1,11 +1,19 @@
 const MODAL_MS = 240;
+const REVEAL_MS = 1600;
 
 const el = {
   compose: document.getElementById("compose"),
-  inbox: document.getElementById("inbox"),
-  inboxSection: document.getElementById("inbox-section"),
+  stream: document.getElementById("stream"),
+  streamEmpty: document.getElementById("stream-empty"),
+  streamQueued: document.getElementById("stream-queued"),
+  layerStream: document.getElementById("layer-stream"),
+  layerTree: document.getElementById("layer-tree"),
+  tabStream: document.getElementById("tab-stream"),
+  tabTree: document.getElementById("tab-tree"),
   tree: document.getElementById("tree"),
   emptyHint: document.getElementById("empty-hint"),
+  treeQueuedHint: document.getElementById("tree-queued-hint"),
+  btnOpenStream: document.getElementById("btn-open-stream"),
   boardScroll: document.getElementById("board-scroll"),
   btnSend: document.getElementById("btn-send"),
   btnHome: document.getElementById("btn-home"),
@@ -16,12 +24,18 @@ const el = {
   btnModalClose: document.getElementById("btn-modal-close"),
 };
 
+/** @type {"stream" | "tree"} */
+let layer = "stream";
 /** @type {string | null} */
 let attachParentId = null;
 /** @type {string | null} */
 let attachParentTitle = null;
 /** @type {Set<string>} */
 const collapsed = new Set();
+/** @type {string | null} */
+let revealNodeId = null;
+/** @type {Array} */
+let lastForest = [];
 let modalClosing = false;
 
 function titleFromLine(firstLine) {
@@ -53,8 +67,8 @@ function titleFromRaw(raw) {
       break;
     }
   }
-  const collapsed = line.split(/\s+/).filter(Boolean).join(" ");
-  return titleFromLine(normalizeDates(collapsed));
+  const collapsedWs = line.split(/\s+/).filter(Boolean).join(" ");
+  return titleFromLine(normalizeDates(collapsedWs));
 }
 
 const mockVault = (() => {
@@ -80,6 +94,22 @@ const mockVault = (() => {
 
   function toNote(n) {
     return { id: n.id, rawText: n.rawText, capturedAt: n.capturedAt };
+  }
+
+  function nodeForSource(noteId) {
+    return [...nodes.values()].find((n) => n.sourceNoteId === noteId);
+  }
+
+  function toStreamItem(n) {
+    const node = nodeForSource(n.id);
+    return {
+      id: n.id,
+      rawText: n.rawText,
+      capturedAt: n.capturedAt,
+      status: node
+        ? { kind: "organized", nodeId: node.id, title: node.title }
+        : { kind: "queued" },
+    };
   }
 
   function forestOf(ids) {
@@ -118,7 +148,7 @@ const mockVault = (() => {
       return id;
     },
     async process_note({ noteId }) {
-      const existing = [...nodes.values()].find((n) => n.sourceNoteId === noteId);
+      const existing = nodeForSource(noteId);
       if (existing) return existing.id;
       const note = notes.find((n) => n.id === noteId);
       if (!note) throw new Error("note not found");
@@ -136,9 +166,15 @@ const mockVault = (() => {
     },
     async list_unprocessed() {
       return notes
-        .filter((n) => ![...nodes.values()].some((node) => node.sourceNoteId === n.id))
+        .filter((n) => !nodeForSource(n.id))
         .sort((a, b) => b.capturedAt - a.capturedAt || a.id.localeCompare(b.id))
         .map(toNote);
+    },
+    async list_stream() {
+      return notes
+        .slice()
+        .sort((a, b) => a.capturedAt - b.capturedAt || notes.indexOf(a) - notes.indexOf(b))
+        .map(toStreamItem);
     },
     async list_tree() {
       return forestOf(rootIds);
@@ -322,34 +358,117 @@ function findInForest(nodes, id, parent = null, prev = null, index = -1) {
   return null;
 }
 
-function makeInboxRow(note) {
+function pathToNode(nodes, id, path = []) {
+  for (const node of nodes) {
+    const next = path.concat(node.id);
+    if (node.id === id) return next;
+    const nested = pathToNode(node.children, id, next);
+    if (nested) return nested;
+  }
+  return null;
+}
+
+function setLayer(next) {
+  layer = next === "tree" ? "tree" : "stream";
+  const onStream = layer === "stream";
+  el.layerStream.hidden = !onStream;
+  el.layerTree.hidden = onStream;
+  el.layerStream.classList.toggle("is-active", onStream);
+  el.layerTree.classList.toggle("is-active", !onStream);
+  el.tabStream.setAttribute("aria-selected", onStream ? "true" : "false");
+  el.tabTree.setAttribute("aria-selected", onStream ? "false" : "true");
+  if (onStream && attachParentId) {
+    setAttachParent(null, null);
+  }
+}
+
+function statusKind(status) {
+  if (!status || typeof status !== "object") return "queued";
+  return status.kind === "organized" ? "organized" : "queued";
+}
+
+function makeStreamRow(item) {
   const li = document.createElement("li");
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "inbox-row";
-  btn.setAttribute("aria-label", "Open capture");
+  const kind = statusKind(item.status);
+  const btn = document.createElement("div");
+  btn.className = "stream-row";
+  btn.dataset.id = item.id;
+  btn.setAttribute("role", "button");
+  btn.tabIndex = 0;
+  btn.setAttribute(
+    "aria-label",
+    kind === "organized" ? "Show this capture in the tree" : "Open capture",
+  );
 
   const preview = document.createElement("p");
   preview.className = "feed-preview";
-  preview.textContent = note.rawText || "";
+  preview.textContent = item.rawText || "";
 
   const meta = document.createElement("div");
   meta.className = "row-meta";
   const when = document.createElement("span");
-  when.textContent = whenLabel(note.capturedAt);
-  const convert = document.createElement("button");
-  convert.type = "button";
-  convert.className = "text-action";
-  convert.textContent = "Convert";
-  convert.addEventListener("click", (e) => {
-    e.stopPropagation();
-    convertNote(note.id).catch(console.error);
-  });
-  meta.append(when, convert);
+  when.textContent = whenLabel(item.capturedAt);
 
+  const badge = document.createElement("span");
+  badge.className = "status-badge is-" + kind;
+  if (kind === "organized") {
+    badge.textContent = "Organized";
+    badge.title = item.status.title || "Derived node";
+  } else {
+    badge.textContent = "Queued";
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "stream-actions";
+
+  if (kind === "queued") {
+    const convert = document.createElement("button");
+    convert.type = "button";
+    convert.className = "text-action";
+    convert.textContent = "Convert";
+    convert.addEventListener("click", (e) => {
+      e.stopPropagation();
+      convertNote(item.id).catch(console.error);
+    });
+    actions.append(convert);
+  } else {
+    const original = document.createElement("button");
+    original.type = "button";
+    original.className = "text-action";
+    original.textContent = "Original";
+    original.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openModal(item.rawText || "", item.capturedAt, "Original");
+    });
+    const jump = document.createElement("button");
+    jump.type = "button";
+    jump.className = "text-action";
+    jump.textContent = "Show in tree";
+    jump.title = item.status.title || "Show in tree";
+    jump.addEventListener("click", (e) => {
+      e.stopPropagation();
+      jumpToNode(item.status.nodeId).catch(console.error);
+    });
+    actions.append(original, jump);
+  }
+
+  meta.append(when, badge, actions);
   btn.append(preview, meta);
-  btn.addEventListener("click", () => {
-    openModal(note.rawText || "", note.capturedAt, "Original");
+  function activateRow() {
+    if (kind === "organized") {
+      jumpToNode(item.status.nodeId).catch(console.error);
+      return;
+    }
+    openModal(item.rawText || "", item.capturedAt, "Original");
+  }
+  btn.addEventListener("click", (e) => {
+    if (e.target.closest(".stream-actions button")) return;
+    activateRow();
+  });
+  btn.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    activateRow();
   });
   li.append(btn);
   return li;
@@ -365,6 +484,7 @@ function makeTreeItem(node, forest, depth) {
 
   const row = document.createElement("div");
   row.className = "tree-row" + (attachParentId === node.id ? " is-attach" : "");
+  if (revealNodeId === node.id) row.classList.add("is-reveal");
   row.dataset.id = node.id;
   row.style.setProperty("--depth", String(depth));
 
@@ -435,32 +555,69 @@ function makeTreeItem(node, forest, depth) {
   return li;
 }
 
+function updateQueuedChrome(queuedCount) {
+  if (queuedCount > 0) {
+    el.streamQueued.hidden = false;
+    el.streamQueued.textContent = String(queuedCount);
+    el.treeQueuedHint.hidden = false;
+    el.btnOpenStream.textContent =
+      queuedCount === 1 ? "1 queued in Stream" : `${queuedCount} queued in Stream`;
+  } else {
+    el.streamQueued.hidden = true;
+    el.streamQueued.textContent = "";
+    el.treeQueuedHint.hidden = true;
+  }
+}
+
 async function refresh() {
-  const [inbox, forest] = await Promise.all([
-    invoke("list_unprocessed"),
+  const [stream, forest] = await Promise.all([
+    invoke("list_stream"),
     invoke("list_tree"),
   ]);
-  el.inbox.replaceChildren();
-  for (const note of inbox) {
-    el.inbox.append(makeInboxRow(note));
+  lastForest = forest;
+  el.stream.replaceChildren();
+  for (const item of stream) {
+    el.stream.append(makeStreamRow(item));
   }
-  el.inboxSection.hidden = inbox.length === 0;
+  const queuedCount = stream.filter((item) => statusKind(item.status) === "queued").length;
+  el.streamEmpty.hidden = stream.length > 0;
+  updateQueuedChrome(queuedCount);
 
   el.tree.replaceChildren();
   for (const node of forest) {
     el.tree.append(makeTreeItem(node, forest, 0));
   }
-  const empty = inbox.length === 0 && forest.length === 0;
-  el.emptyHint.hidden = !empty;
+  el.emptyHint.hidden = forest.length > 0;
   if (attachParentId) {
     const row = el.tree.querySelector(`.tree-row[data-id="${attachParentId}"]`);
     if (row) row.classList.add("is-attach");
     else setAttachParent(null, null);
   }
+  if (revealNodeId) {
+    const row = el.tree.querySelector(`.tree-row[data-id="${revealNodeId}"]`);
+    if (row) {
+      row.scrollIntoView({ block: "center", behavior: "smooth" });
+      window.setTimeout(() => {
+        row.classList.remove("is-reveal");
+        if (revealNodeId === row.dataset.id) revealNodeId = null;
+      }, REVEAL_MS);
+    } else {
+      revealNodeId = null;
+    }
+  }
 }
 
 async function convertNote(noteId) {
   await invoke("process_note", { noteId });
+  await refresh();
+}
+
+async function jumpToNode(nodeId) {
+  if (!nodeId) return;
+  const path = pathToNode(lastForest, nodeId) || [];
+  for (const id of path.slice(0, -1)) collapsed.delete(id);
+  revealNodeId = nodeId;
+  setLayer("tree");
   await refresh();
 }
 
@@ -494,6 +651,9 @@ async function send() {
   resizeCompose();
   updateSendEnabled();
   await refresh();
+  if (layer === "stream") {
+    el.boardScroll.scrollTop = el.boardScroll.scrollHeight;
+  }
   el.compose.focus();
 }
 
@@ -532,6 +692,7 @@ function onKeyDown(e) {
 function goHome() {
   if (isModalOpen()) closeModal();
   setAttachParent(null, null);
+  setLayer("stream");
   el.compose.focus();
 }
 
@@ -541,10 +702,14 @@ el.btnSend.addEventListener("click", () => {
   if (!el.btnSend.disabled) send().catch(console.error);
 });
 el.btnHome.addEventListener("click", goHome);
+el.tabStream.addEventListener("click", () => setLayer("stream"));
+el.tabTree.addEventListener("click", () => setLayer("tree"));
+el.btnOpenStream.addEventListener("click", () => setLayer("stream"));
 el.btnModalClose.addEventListener("click", closeModal);
 el.modalBackdrop.addEventListener("click", closeModal);
 window.addEventListener("keydown", onKeyDown);
 
+setLayer("stream");
 updateSendEnabled();
 resizeCompose();
 refresh()

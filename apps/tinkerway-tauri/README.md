@@ -1,6 +1,6 @@
 # tinkerway-tauri
 
-Capture a thought, convert it into a nested tree, and click a node to read the original words. Same encrypted vault (`tinkerway-vault`); the master key stays in Rust and never reaches the webview.
+Capture a thought, read the input stream, convert a queued item into a nested tree, and click a node to read the original words. Same encrypted vault (`tinkerway-vault`); the master key stays in Rust and never reaches the webview.
 
 ![Capture window](demo.png)
 
@@ -13,9 +13,9 @@ cargo run -p tinkerway-tauri
 
 If mise wraps Cargo with mbx and Tauri ACL permission files go missing, use the escape hatch: `MBX_DISABLE=1 cargo run -p tinkerway-tauri`.
 
-- Window ~1200×800: brand header, inbox + collapsible tree, growing compose + arrow Send.
+- Window ~1200×800: brand header, **Stream** / **Tree** layers, growing compose + arrow Send.
 - **Enter** sends; **Shift+Enter** newline. Draft stays off the board until Send.
-- Send puts a raw capture in **Inbox**. **Convert** turns it into a tree node. **+** on a row captures a child. **→** / **←** reparent. Click a node for the immutable original (**Esc** / close).
+- Send appends a raw capture to **Stream** (**Queued**). **Convert** turns it into a tree node (**Organized**). Click an organized row to jump to it in **Tree**. **+** on a tree row captures a child. **→** / **←** reparent. Click a node for the immutable original (**Esc** / close).
 - Commands only; the webview never receives the master key.
 
 Architecture: [`docs/architecture.md`](../../docs/architecture.md). Privacy: [`docs/data-and-privacy.md`](../../docs/data-and-privacy.md). Capture UX: [`docs/notes-ui.md`](../../docs/notes-ui.md).
@@ -60,9 +60,9 @@ CI on Ubuntu caches Cargo with `Swatinem/rust-cache`, runs `cargo test -p tinker
 ## Demo path
 
 1. Type in **What's new?** (**Shift+Enter** = newline; field grows). Draft stays off the board until Send.
-2. **Enter** or the arrow — thought appears in Inbox; field clears.
-3. **Convert** — derived node shows in the tree. Click it → original text in a modal; **Esc** / × closes.
-4. **+** on a node, type, Send — nested child. Disclosure collapses children. **→** / **←** move a node.
+2. **Enter** or the arrow — thought appears in **Stream** as **Queued**; field clears.
+3. **Convert** — the stream row becomes **Organized**. **Show in tree** (or click the row) jumps to the derived node and highlights it.
+4. Click a tree node → original text in a modal; **Esc** / × closes. **+** nests a child. **→** / **←** move a node.
 
 ## Workspace note
 
