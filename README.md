@@ -19,8 +19,6 @@ If Tauri ACL files go missing under mbx, use `MBX_DISABLE=1 cargo run -p tinkerw
 
 ## Housekeeping
 
-We work like [Ampcode](https://ampcode.com): commits go straight to `main`. No pull requests.
-
 Secrets tooling (mise / hk / betterleaks): [`docs/dev-setup.md`](docs/dev-setup.md).
 
 The app demands the source be public because it is more personal with all the notes, context, and everything.
