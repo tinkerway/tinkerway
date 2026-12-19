@@ -19,6 +19,6 @@ let package = Package(
         .target(name: "TinkerwayVault"),
         .target(name: "TinkerwayVaultKeychain", dependencies: ["TinkerwayVault"]),
         .testTarget(name: "TinkerwayVaultTests", dependencies: ["TinkerwayVault"]),
-        .testTarget(name: "TinkerwayVaultKeychainTests", dependencies: ["TinkerwayVaultKeychain"]),
+        .testTarget(name: "TinkerwayVaultKeychainTests", dependencies: ["TinkerwayVault", "TinkerwayVaultKeychain"]),
     ]
 )
