@@ -49,7 +49,19 @@ TINKERWAY_VAULT_ROOT=/path/to/vault swift run --package-path apps/tinkerway-mac
 - **Outline (opens first):** projects and nested nodes with collapse/expand, **New project**, **Add under (`+`)** (`Esc` cancels), **Indent (`→`)**, **Outdent (`←`)**, and a **⋯**/right-click menu for **Rename**, **New Node Inside**, **Move Up**/**Move Down** (`⌥⌘↑`/`⌥⌘↓`), **Move To**, **Quick Capture Here**, and **Delete** (children move up into its place; its capture returns to Stream as Queued). The detail pane shows the node title, breadcrumb, and immutable original capture.
 - **Capture:** bottom compose dock (`Enter` sends, `Shift+Enter` adds a new line). Captures are sealed in `notes/<id>.tw` and land in Stream as **Queued**.
 - **Stream:** chronological history of every capture (**Queued** or **Organized**), with **Convert**, **Original**, and **Show in outline**.
+- **AI agents (Step 3):** select a node and choose **Share with Agents** to let Amp, Claude, or Cursor read that node and everything under it, read-only. Nothing is shared by default, only one branch is shared at a time, and **Stop Sharing** (detail pane, Agent Access window, or menu bar) takes effect on the agent's next request. **Agent Access…** shows the shared branch, an access log of every read and denial, and the setup commands.
 - **Quick Capture:** global shortcut (`⌥Space` by default, using the Carbon Hot Key API with no Accessibility permission required) and menu bar icon that open a floating capture panel over any app. Its destination menu sends the thought to Stream or straight under a chosen node. Change the shortcut anytime in **Settings (`⌘,`)**.
+
+## Connect an AI agent
+
+Tinkerway is a local MCP server. Agents launch the app binary with `--mcp`, which relays to the running app over a socket only your user can open, and starts Tinkerway in the background if it is closed. The Agent Access window shows these commands with the right path for your build:
+
+```bash
+amp mcp add tinkerway -- /Applications/Tinkerway.app/Contents/MacOS/Tinkerway --mcp
+claude mcp add tinkerway -- /Applications/Tinkerway.app/Contents/MacOS/Tinkerway --mcp
+```
+
+For Claude Desktop or Cursor, add the same command and `["--mcp"]` args under `mcpServers` in their config. Agents get two read-only tools, `read_branch` and `read_node`, and only ever see the shared branch.
 
 ## Test
 

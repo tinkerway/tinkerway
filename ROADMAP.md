@@ -32,7 +32,7 @@ The first goal is a version Rinas uses and enjoys every day. Other people come a
 | 11 Dec 2026 | Capture a thought, nest it, read the original (retired Tauri v1) | #4 |
 | Before 11 Dec | Capture a thought, then read it back: encrypted vault, Keychain key (retired Tauri v1) | #1 |
 
-Today's app is the native SwiftUI Mac app (`apps/tinkerway-mac`) on `packages/TinkerwayVault`: it opens on the project Outline (create projects and nodes directly, add under, indent, outdent, rename, delete with children promoted, move to any parent, reorder siblings), with capture, global quick capture (`⌥Space`) aimed at Stream or a chosen node, Stream (Queued and Organized), Convert (title cleanup), and the original text. It has no links, search, export, backup, or local MCP gatekeeper yet.
+Today's app is the native SwiftUI Mac app (`apps/tinkerway-mac`) on `packages/TinkerwayVault`: it opens on the project Outline (create projects and nodes directly, add under, indent, outdent, rename, delete with children promoted, move to any parent, reorder siblings), with capture, global quick capture (`⌥Space`) aimed at Stream or a chosen node, Stream (Queued and Organized), Convert (title cleanup), and the original text. It also shares one branch with local AI agents through a read-only MCP gatekeeper (Step 3). It has no links, search, export, or backup yet.
 
 ## Build order
 
@@ -71,9 +71,10 @@ Status values: Not started, In progress, In review, Done. Amp updates the Status
 - **Out of scope:** remote or cloud MCP, agent write-back (wait until read-only proves useful), cross-app connectors, automatic crawling.
 - **Done when:** Rinas can grant a single branch (node and descendants) to Amp or Claude, confirm non-granted branches are denied, inspect the access log, and run a two-week real-use test.
 - **Kill criterion:** after two weeks of daily use with Amp or Claude reading a real project branch, if Rinas opens the tree unprompted most days, continue expanding the agent-tree workflow. Otherwise simplify Tinkerway back toward a personal capture and project outline tool.
-- **Status:** Not started
+- **Status:** In review
 - **Notes:**
   - 19 Dec: Pulled ahead of iCloud sync, Markdown export, encrypted search, and iPhone after product positioning review; `docs/data-and-privacy.md` updated to allow explicit, deny-by-default, logged local MCP grants. Can run in parallel with Step 2 (projects/outline) and Step 4 (Mac packaging) over the existing read-only `Vault` API.
+  - 19 Dec: Gatekeeper built in `apps/tinkerway-mac` with no `TinkerwayVault` changes. The app serves MCP on a Unix socket only the current user can open (`agent.sock`, next to the vault folder), and agents launch the app binary with `--mcp` as a stdio server that relays to it (and starts Tinkerway in the background if it is closed). Two read-only tools, `read_branch` and `read_node`. One branch is shared at a time, chosen from the node detail pane (**Share with Agents**), and revoked from there, the Agent Access window, or the menu bar in one click; the grant survives relaunch. Every read is logged with client name, tool, node ID, and allowed or denied in `agent-access.jsonl` (IDs only, no titles or text). Client names are self-reported by the agent, so the log cannot prove which app connected. Next: Rinas connects Amp or Claude to a real project branch and starts the two-week test.
 
 ### Step 4: Shippable Mac app bundle and DMG (v0.1 · Track 1C)
 

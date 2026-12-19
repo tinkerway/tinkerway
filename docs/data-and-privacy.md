@@ -25,7 +25,11 @@ Threat model (v0): resist casual filesystem browse and sync/backup of vault file
     manifest            # TWMANIFEST header + note id / captured_at — no bodies
     notes/<id>.tw       # TW01 envelope; payload is immutable NTE1 (id, captured_at, raw_text)
     tree.tw             # TW01 envelope; outline nodes + ordered child lists
+  agent.sock            # local MCP socket (0600), only while the app runs
+  agent-access.jsonl    # agent access log (0600): time, client, tool, node ID, allowed/denied; no titles or text
 ```
+
+The shared branch's node ID is a plaintext preference (`UserDefaults`), like other prefs.
 
 Raw notes store verbatim text inside the ciphertext and are never rewritten. Titles and nesting live on nodes in `tree.tw`. The input stream lists every capture (queued or organized) after unlock. Lists decrypt on unlock.
 
@@ -37,6 +41,7 @@ Sibling apps must never mount or read the vault as plaintext files on disk. Exte
 - **Scoped and logged.** Agent grants start read-only, every request is logged with what was read and when, and the master key never leaves `TinkerwayVault`.
 - **Per-node live views.** A node may connect to an external source (such as a project's database or status feed) to render a live view inside Tinkerway, without ever storing credentials in the repo or exposing unrelated vault branches.
 - **Local only.** The gatekeeper serves local clients on the user's machine; nothing readable is sent to Tinkerway servers.
+- **How it is built (Step 3).** The Mac app listens on a Unix socket only the current user can open, and agents launch `Tinkerway --mcp`, which relays bytes to that socket and holds no key. Agents read decrypted titles and captured text of the one shared branch from the app's memory; nothing outside it, including its parents, is returned. Client names in the log are what the agent reports about itself.
 
 ## Export vs sync
 

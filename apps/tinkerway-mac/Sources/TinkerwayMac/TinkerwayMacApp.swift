@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 import TinkerwayMacCore
 
-@main
 struct TinkerwayMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var coordinator = AppCoordinator()
@@ -14,6 +13,7 @@ struct TinkerwayMacApp: App {
                 model: coordinator.model,
                 onOpenQuickCapture: { coordinator.toggleQuickCapture() }
             )
+            .environment(coordinator.gatekeeper)
             .onAppear {
                 coordinator.startIfNeeded()
                 appDelegate.coordinator = coordinator
@@ -38,6 +38,19 @@ struct TinkerwayMacApp: App {
                 openWindow(id: "main")
             }
             Divider()
+            if let branch = coordinator.gatekeeper.grantedBranch {
+                Text("Agents can read “\(branch.title.replacingOccurrences(of: "\n", with: " "))”")
+                Button("Stop Sharing with Agents") {
+                    coordinator.gatekeeper.revoke()
+                }
+            } else {
+                Text("Agents: nothing shared")
+            }
+            Button("Agent Access…") {
+                NSApplication.shared.activate(ignoringOtherApps: true)
+                openWindow(id: AgentAccessView.windowID)
+            }
+            Divider()
             SettingsLink {
                 Text("Settings…")
             }
@@ -47,6 +60,11 @@ struct TinkerwayMacApp: App {
             }
             .keyboardShortcut("q")
         }
+
+        Window("Agent Access", id: AgentAccessView.windowID) {
+            AgentAccessView(gatekeeper: coordinator.gatekeeper, model: coordinator.model)
+        }
+        .defaultSize(width: 640, height: 620)
 
         Settings {
             SettingsView(
@@ -62,12 +80,19 @@ struct TinkerwayMacApp: App {
 @MainActor
 final class AppCoordinator {
     let model: VaultModel
+    let gatekeeper: AgentGatekeeper
     private var hotKeyManager: GlobalHotKeyManager?
     private var quickCapturePanel: QuickCapturePanelController?
     private var started = false
 
     init() {
-        self.model = VaultModel()
+        let model = VaultModel()
+        self.model = model
+        self.gatekeeper = AgentGatekeeper(
+            model: model,
+            logFile: AgentAccessLogFile(url: AgentAccessLocation.logURL(forVaultRoot: model.vaultRoot))
+        )
+        gatekeeper.startServer(at: AgentAccessLocation.socketURL(forVaultRoot: model.vaultRoot))
     }
 
     func startIfNeeded() {
@@ -105,6 +130,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Ensure `swift run` launches as a full foreground macOS app with menu bar and key focus.
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        coordinator?.gatekeeper.stopServer()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

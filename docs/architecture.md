@@ -5,7 +5,7 @@ Normative layout for the Tinkerway Mac app.
 ## Stack and boundaries
 
 - **Vault core (`packages/TinkerwayVault`):** Owns encryption, format v1 files, captures, Convert, the Stream, and the Tree. It has **no UI code**. Its public API returns notes and nodes, **never** the master key.
-- **Mac app (`apps/tinkerway-mac`):** Native SwiftUI macOS 15+ app calling `TinkerwayVault` directly. Apple frameworks only (`SwiftUI`, `AppKit`, `Carbon`). No webview, no IPC bridge between UI and vault.
+- **Mac app (`apps/tinkerway-mac`):** Native SwiftUI macOS 15+ app calling `TinkerwayVault` directly. Apple frameworks only (`SwiftUI`, `AppKit`, `Carbon`). No webview, no IPC bridge between UI and vault. The local MCP gatekeeper (`AgentGatekeeper` in `TinkerwayMacCore`) answers agents from the app's in-memory tree over a user-only Unix socket; the same binary run with `--mcp` is the stdio relay agents launch.
 - **Format spec and vectors:** [vault-format.md](./vault-format.md) describes format v1 byte by byte, and [`fixtures/vault-v1/`](../fixtures/vault-v1/) holds frozen v1 test vaults verified on macOS CI.
 
 ## Vault package shape

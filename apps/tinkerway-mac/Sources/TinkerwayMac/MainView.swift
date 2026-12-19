@@ -255,6 +255,8 @@ struct MainView: View {
                     .stroke(Theme.horizon.opacity(0.7), lineWidth: 1)
             )
 
+            AgentStatusButton()
+
             Button(action: onOpenQuickCapture) {
                 HStack(spacing: 5) {
                     Image(systemName: "bolt.fill")
@@ -738,6 +740,8 @@ private struct TreeRowView: View {
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+            AgentSharedBadge(nodeID: row.id)
+
             if isQuickCaptureTarget {
                 Image(systemName: "bolt.fill")
                     .font(.system(size: 10))
@@ -828,6 +832,7 @@ private struct TreeRowView: View {
         } else {
             Button("Quick Capture Here") { model.quickCaptureTargetID = row.id }
         }
+        AgentShareMenuItem(nodeID: row.id)
         Divider()
         Button("Delete…", role: .destructive) { onRequest(.delete(row.id)) }
     }
@@ -960,6 +965,10 @@ private struct DetailPaneView: View {
                             Text("Created directly in the outline (no source capture).")
                                 .font(.callout)
                                 .foregroundStyle(Theme.muted)
+                        }
+
+                        if let nodeID = detail.nodeID {
+                            AgentShareSection(nodeID: nodeID)
                         }
                     }
                     .padding(20)
