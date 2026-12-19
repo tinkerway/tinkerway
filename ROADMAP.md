@@ -25,6 +25,7 @@ The first goal is a version Rinas uses and enjoys every day. Other people come a
 
 | Date | What | PR / Commit |
 | --- | --- | --- |
+| 19 Dec 2026 | Mac app opens Rinas's existing vault from an installable `Tinkerway.app` (Step 1 Done) | `e67137a` |
 | 19 Dec 2026 | Native SwiftUI macOS 14+ app (`apps/tinkerway-mac`) with `⌘⇧N` quick capture | `25a4819` |
 | 19 Dec 2026 | Swift vault core (`packages/TinkerwayVault`), format v1 spec (`docs/vault-format.md`), frozen v1 fixtures (`fixtures/vault-v1/`) | #7 |
 | 11 Dec 2026 | Read every capture in the Stream, then jump to its node (retired Tauri v1) | #6 |
@@ -44,11 +45,12 @@ Status values: Not started, In progress, In review, Done. Amp updates the Status
 - **Out of scope:** rename, delete, links, search, sync, export, AI, agents, editing capture text, node metadata fields (Step 5), changing the Keychain entry, notarized releases.
 - **Done when:** the app opens Rinas's existing vault with nothing lost; a thought captured from any app shows up in the Stream as Queued; Convert, add under, indent and outdent persist after relaunch; the Swift tests pass the test vectors and app tests on macOS CI; the key never reaches UI code.
 - **Ask Rinas first:** the minimum macOS version and the default shortcut.
-- **Status:** In progress
+- **Status:** Done
 - **Notes:**
   - 19 Dec: PR #7, format v1 spec (`docs/vault-format.md`), frozen test fixtures (`fixtures/vault-v1/`), `TinkerwayVault` Swift package, and macOS CI. Added Keychain existing-vault guard (`aa38ec2`). Rinas picked **macOS 14+** and **`⌘⇧N`** as default quick-capture shortcut; shipped `apps/tinkerway-mac` (`25a4819`).
   - 19 Dec: Repo audit approved by Rinas — removed `apps/tinkerway-tauri/`, `crates/tinkerway-vault/`, Cargo workspace, `rust.yml`, and `RustInteropTests.swift`; preserved `icon-1024.png` under `apps/tinkerway-mac/Assets/`; extended `TWTREE 1` to allow `-` for optional `sourceNoteID` ahead of Step 2. Still waiting on Rinas to test `apps/tinkerway-mac` against their real vault before marking Step 1 Done.
   - 19 Dec: Raised the target to **macOS 15+** and the default shortcut to **`⌥Space`** (Rinas's later pick); added `apps/tinkerway-mac/scripts/build-app.sh` to build an ad-hoc-signed `Tinkerway.app` with the app icon, plus a hidden title bar. `apps/tinkerway-mac` on `main` stays the only Mac codebase.
+  - 19 Dec: Rinas installed the ad hoc `Tinkerway-0.1.0.dmg` from Step 4 (`e67137a`) and confirmed it opens his existing vault with all captures and the tree intact. Step 1 Done.
 
 ### Step 2: Edit the tree and create project nodes (v0.1 · Track 1A)
 
