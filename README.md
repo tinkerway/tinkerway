@@ -2,9 +2,9 @@
 
 # Tinkerway
 
-One encrypted tree for your thoughts, projects, and tools.
+Visualize your work across projects, tools, and AI agents.
 
-Capture fast on Mac, organize into one private node tree you own, view live data from the tools behind each project, and grant AI agents access only to the branch a task needs. Everything stays encrypted in local `.tw` files with the key in your Apple Keychain.
+One Mac app to capture thoughts fast, organize your projects in one outline, and bring live tool views and scoped AI agents right where they belong. Everything stays encrypted locally in `.tw` files with the key in your Apple Keychain.
 
 ## App
 
