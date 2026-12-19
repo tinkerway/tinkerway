@@ -292,7 +292,7 @@ final class VaultModelTests: XCTestCase {
     }
 
     func testShortcutDefaultsPersistenceAndFormatting() {
-        XCTAssertEqual(HotKeyShortcut.defaultQuickCapture.displayString, "⇧⌘N")
+        XCTAssertEqual(HotKeyShortcut.defaultQuickCapture.displayString, "⌥Space")
 
         let custom = HotKeyShortcut(
             keyCode: UInt32(kVK_Space),

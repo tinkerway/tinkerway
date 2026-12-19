@@ -19,6 +19,7 @@ struct TinkerwayMacApp: App {
                 appDelegate.coordinator = coordinator
             }
         }
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 920, height: 640)
         .commands {
             CommandGroup(after: .newItem) {
@@ -104,6 +105,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Ensure `swift run` launches as a full foreground macOS app with menu bar and key focus.
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        // Stay alive in the menu bar so global quick capture keeps working.
+        false
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

@@ -80,6 +80,7 @@ struct ComposeTextView: NSViewRepresentable {
         context.coordinator.recalculateHeight()
     }
 
+    @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ComposeTextView
         weak var textView: KeyInterceptingTextView?

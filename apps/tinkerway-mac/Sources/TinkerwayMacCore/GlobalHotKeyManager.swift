@@ -8,8 +8,8 @@ public final class GlobalHotKeyManager {
     private static let signature: OSType = 0x5457_5143 // 'TWQC'
     private static let hotKeyIDNumber: UInt32 = 1
 
-    private var eventHandlerRef: EventHandlerRef?
-    private var hotKeyRef: EventHotKeyRef?
+    nonisolated(unsafe) private var eventHandlerRef: EventHandlerRef?
+    nonisolated(unsafe) private var hotKeyRef: EventHotKeyRef?
     private let onTrigger: @MainActor () -> Void
 
     public private(set) var lastRegistrationError: String?

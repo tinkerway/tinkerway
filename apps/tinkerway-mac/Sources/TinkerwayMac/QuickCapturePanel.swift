@@ -55,9 +55,9 @@ final class QuickCapturePanelController: NSObject, NSWindowDelegate {
     private func ensurePanel() -> FloatingCapturePanel {
         if let panel { return panel }
 
-        let style: NSWindow.StyleMask = [.nonactivatingPanel, .titled, .fullSizeContentView]
+        let style: NSWindow.StyleMask = [.nonactivatingPanel, .borderless, .fullSizeContentView]
         let newPanel = FloatingCapturePanel(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 148),
+            contentRect: NSRect(x: 0, y: 0, width: 544, height: 224),
             styleMask: style,
             backing: .buffered,
             defer: false
@@ -66,15 +66,11 @@ final class QuickCapturePanelController: NSObject, NSWindowDelegate {
         newPanel.isFloatingPanel = true
         newPanel.level = .floating
         newPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        newPanel.titleVisibility = .hidden
-        newPanel.titlebarAppearsTransparent = true
         newPanel.isMovableByWindowBackground = true
         newPanel.isOpaque = false
         newPanel.backgroundColor = .clear
-        newPanel.hasShadow = true
-        newPanel.standardWindowButton(.closeButton)?.isHidden = true
-        newPanel.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        newPanel.standardWindowButton(.zoomButton)?.isHidden = true
+        newPanel.hasShadow = false
+        newPanel.hidesOnDeactivate = false
 
         let rootView = QuickCaptureView(
             model: model,
@@ -186,6 +182,8 @@ private struct QuickCaptureView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(Theme.horizon.opacity(0.8), lineWidth: 1)
         )
+        .shadow(color: Color.black.opacity(0.20), radius: 18, y: 8)
+        .padding(32)
     }
 
     private func submit() {

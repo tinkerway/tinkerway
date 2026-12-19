@@ -13,10 +13,10 @@ public struct HotKeyShortcut: Equatable, Codable, Sendable {
         self.carbonModifiers = carbonModifiers
     }
 
-    /// Default quick-capture shortcut chosen by Rinas: ⌘⇧N.
+    /// Default quick-capture shortcut chosen by Rinas: ⌥Space.
     public static let defaultQuickCapture = HotKeyShortcut(
-        keyCode: UInt32(kVK_ANSI_N),
-        carbonModifiers: UInt32(cmdKey | shiftKey)
+        keyCode: UInt32(kVK_Space),
+        carbonModifiers: UInt32(optionKey)
     )
 
     /// Convert a keyDown `NSEvent` into a shortcut if it includes at least one
@@ -35,7 +35,7 @@ public struct HotKeyShortcut: Equatable, Codable, Sendable {
         self.carbonModifiers = Self.carbonModifiers(from: flags)
     }
 
-    /// Human-readable macOS shortcut symbols, e.g. `"⌘⇧N"`.
+    /// Human-readable macOS shortcut symbols, e.g. `"⌥Space"`.
     public var displayString: String {
         var parts = ""
         if (carbonModifiers & UInt32(controlKey)) != 0 { parts += "⌃" }

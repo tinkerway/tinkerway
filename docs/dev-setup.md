@@ -15,7 +15,7 @@ hk install --mise   # wires pre-commit via mise
 mise run secrets-scan
 ```
 
-On macOS (Xcode / Swift 5.9+, macOS 14+):
+On macOS (Xcode 16 / Swift 6.0+, macOS 15+):
 
 ```bash
 swift test --package-path packages/TinkerwayVault

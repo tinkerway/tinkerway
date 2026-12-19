@@ -1,13 +1,13 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.0
 //
-// TinkerwayMac: native SwiftUI macOS 14+ app over TinkerwayVault.
+// TinkerwayMac: native SwiftUI macOS 15+ app over TinkerwayVault.
 // Apple frameworks only (SwiftUI, AppKit, Carbon). No third-party packages.
 
 import PackageDescription
 
 let package = Package(
     name: "TinkerwayMac",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     dependencies: [
         .package(path: "../../packages/TinkerwayVault"),
     ],
