@@ -1,0 +1,9 @@
+{
+  "formatVersion": 1,
+  "stream": [
+    {"id": "41df11466e2bc94d0df8b5e22b95ba32", "capturedAt": 1797669968, "rawText": "  keep  spaces\nand trailing\n", "nodeId": null, "title": null},
+    {"id": "283a7b7a0eb4848d175504834fc9996a", "capturedAt": 1797669968, "rawText": "second queued capture", "nodeId": null, "title": null}
+  ],
+  "roots": [],
+  "nodes": []
+}

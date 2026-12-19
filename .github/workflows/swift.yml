@@ -1,0 +1,35 @@
+name: swift
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: swift test (vault package)
+    # CryptoKit and the Security framework are Apple-only.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      # Format, crypto and tree code must not reach for UI, Keychain or iCloud.
+      - name: Core module imports Foundation and CryptoKit only
+        run: |
+          if grep -rnE '^[[:space:]]*(@[[:alnum:]_]+[[:space:]]+)*import[[:space:]]+(SwiftUI|AppKit|UIKit|Security|CloudKit)([^[:alnum:]_]|$)' \
+              packages/TinkerwayVault/Sources/TinkerwayVault; then
+            echo "TinkerwayVault core must not import UI, Keychain or iCloud frameworks" >&2
+            exit 1
+          fi
+
+      - name: swift test
+        run: swift test --package-path packages/TinkerwayVault

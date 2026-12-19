@@ -1,0 +1,25 @@
+{
+  "formatVersion": 1,
+  "stream": [
+    {"id": "b01fd4738b55594594d9e7d16d124c1a", "capturedAt": 1797669968, "rawText": "  Plan   launch  2024-1-5  next\n\nbody text stays in the capture", "nodeId": "5ab610c2c28eb109ac0a006e9f2899a4", "title": "Plan launch 2024-01-05 next"},
+    {"id": "fcf4f222f2c6da2aa59d2e683303818b", "capturedAt": 1797669968, "rawText": "first child", "nodeId": "116937bff15e88c61d9f50085fd5b28a", "title": "first child"},
+    {"id": "5a836ccccd382c22f976dbf80c33f9b6", "capturedAt": 1797669968, "rawText": "second child", "nodeId": "a236ea18fbc7c670c8e328de75a7dbea", "title": "second child"},
+    {"id": "602266b169cdda590d6a7defc2381968", "capturedAt": 1797669968, "rawText": "Café ☕️ grandchild on 2024/3/9", "nodeId": "5efde91601f5cc26ff62e49d3d76bfe2", "title": "Café ☕️ grandchild on 2024-03-09"},
+    {"id": "f59644c179aa0fc549f831143c3a612b", "capturedAt": 1797669968, "rawText": "\r\n  Groceries\r\n- milk\r\n- eggs\r\n", "nodeId": "ae3c9d07a495027a1a9d90f9758a962e", "title": "Groceries"},
+    {"id": "0194339e8dff5618b9058747395c8b13", "capturedAt": 1797669968, "rawText": "Two-line title\n  second line of the title  \nthird line stays in the capture", "nodeId": "1b963079afc05acbd2b4e56d0a7d4f7d", "title": "Two-line title\nsecond line of the title"},
+    {"id": "cb60382dcfe2971de3261596e9afe03b", "capturedAt": 1797669968, "rawText": "one two three four five six seven eight nine ten", "nodeId": "4c7acc7d1f8fe893f12f47c5a186ac1f", "title": "one two three four five six seven eight…"},
+    {"id": "dd5f34e4a1012b8f95292fdefeeb852f", "capturedAt": 1797669968, "rawText": "moved back to the top", "nodeId": "93920ca835beb91550341444c951c4fb", "title": "moved back to the top"},
+    {"id": "d1d050e53e5ab842732843169177d49d", "capturedAt": 1797669968, "rawText": "still waiting in the stream", "nodeId": null, "title": null}
+  ],
+  "roots": ["5ab610c2c28eb109ac0a006e9f2899a4", "ae3c9d07a495027a1a9d90f9758a962e", "93920ca835beb91550341444c951c4fb"],
+  "nodes": [
+    {"id": "5ab610c2c28eb109ac0a006e9f2899a4", "title": "Plan launch 2024-01-05 next", "parentId": null, "childIds": ["116937bff15e88c61d9f50085fd5b28a", "a236ea18fbc7c670c8e328de75a7dbea"], "sourceNoteId": "b01fd4738b55594594d9e7d16d124c1a", "createdAt": 1797669968},
+    {"id": "116937bff15e88c61d9f50085fd5b28a", "title": "first child", "parentId": "5ab610c2c28eb109ac0a006e9f2899a4", "childIds": ["5efde91601f5cc26ff62e49d3d76bfe2", "4c7acc7d1f8fe893f12f47c5a186ac1f"], "sourceNoteId": "fcf4f222f2c6da2aa59d2e683303818b", "createdAt": 1797669968},
+    {"id": "5efde91601f5cc26ff62e49d3d76bfe2", "title": "Café ☕️ grandchild on 2024-03-09", "parentId": "116937bff15e88c61d9f50085fd5b28a", "childIds": [], "sourceNoteId": "602266b169cdda590d6a7defc2381968", "createdAt": 1797669968},
+    {"id": "4c7acc7d1f8fe893f12f47c5a186ac1f", "title": "one two three four five six seven eight…", "parentId": "116937bff15e88c61d9f50085fd5b28a", "childIds": [], "sourceNoteId": "cb60382dcfe2971de3261596e9afe03b", "createdAt": 1797669968},
+    {"id": "a236ea18fbc7c670c8e328de75a7dbea", "title": "second child", "parentId": "5ab610c2c28eb109ac0a006e9f2899a4", "childIds": [], "sourceNoteId": "5a836ccccd382c22f976dbf80c33f9b6", "createdAt": 1797669968},
+    {"id": "ae3c9d07a495027a1a9d90f9758a962e", "title": "Groceries", "parentId": null, "childIds": ["1b963079afc05acbd2b4e56d0a7d4f7d"], "sourceNoteId": "f59644c179aa0fc549f831143c3a612b", "createdAt": 1797669968},
+    {"id": "1b963079afc05acbd2b4e56d0a7d4f7d", "title": "Two-line title\nsecond line of the title", "parentId": "ae3c9d07a495027a1a9d90f9758a962e", "childIds": [], "sourceNoteId": "0194339e8dff5618b9058747395c8b13", "createdAt": 1797669968},
+    {"id": "93920ca835beb91550341444c951c4fb", "title": "moved back to the top", "parentId": null, "childIds": [], "sourceNoteId": "dd5f34e4a1012b8f95292fdefeeb852f", "createdAt": 1797669968}
+  ]
+}
