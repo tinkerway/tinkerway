@@ -215,6 +215,9 @@ How `TinkerwayVault` changes files. None of these rewrite or move a note file.
 | Create node directly | `tree.tw`: a new node with `source note id` set to `-`, appended to the end of `parent`'s children (or the root list when `parent` is nil). Touches neither `notes/` nor `manifest`. |
 | Add under a node | new `notes/<id>.tw`, `manifest`, then `tree.tw`: a new node appended to the end of the parent's children. Fails before capturing if the parent does not exist. |
 | Reparent | `tree.tw`: the node is removed from its old parent (or the root list) and appended to the end of the new parent's children (or the root list). Moving a node under itself or under its own descendant is refused. Moving it to the parent it already has changes nothing in the tree. |
+| Move to a position | `tree.tw`: the node is removed from its old parent (or the root list) and inserted at `index` in the new parent's children (or the root list). `index` counts positions with the node already removed; below 0 means first, past the end means last. Moving within the same parent reorders siblings. The same cycle rules as reparent apply. If the tree would not change, nothing is written. |
+| Rename a node | `tree.tw`: the node's title is replaced with the new title, trimmed of surrounding whitespace. An empty title is refused. The source capture keeps its words. If the title is unchanged, nothing is written. |
+| Delete a node | `tree.tw`: the node is removed, and its children, in order, take its place in its parent's children (or the root list), with their parent set to the deleted node's parent. Its source capture stays in `notes/` and `manifest`, and shows as queued in the stream again. |
 
 A new node gets a new random id, `created_at` from the clock, a title, no children, and either `source note id` set to its capture or `-` when created directly. One capture has at most one node; any number of direct nodes may have `-`.
 
@@ -239,7 +242,7 @@ These are properties of format v1 as it exists, kept as-is for compatibility. Fo
 1. **The `TW01` header isn't authenticated.** The magic is checked on read but is not part of the AES-GCM associated data (there is none). The envelope also does not bind the file's role or name: nothing in a `tree.tw` envelope says it is a tree. NTE1 note payloads carry their own id, which covers swapping one note file for another, but not the older payload.
 2. **The envelope has no key id or version.** A reader cannot tell which key sealed a file, or which envelope version it is, except by trying to open it. Changing the key or the cipher needs a new magic or a side channel.
 3. **One key encrypts everything.** Every note and the tree use the same master key, with random 96-bit nonces. There is no per-file or per-purpose key, and no way to rotate the key without re-sealing every file (which would also rewrite the "never rewritten" captures).
-4. **Every tree change rewrites the single `tree.tw`.** Convert, add under and reparent each re-render and re-seal the whole tree. Cost grows with the number of nodes, and two writers (for example two devices syncing the folder) can only conflict on one file, last write wins.
+4. **Every tree change rewrites the single `tree.tw`.** Convert, add under, reparent, move, rename and delete each re-render and re-seal the whole tree. Cost grows with the number of nodes, and two writers (for example two devices syncing the folder) can only conflict on one file, last write wins.
 
 Smaller things noticed while writing this page:
 

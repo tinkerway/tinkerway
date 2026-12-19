@@ -5,7 +5,7 @@ import Foundation
 ///
 /// Rules this type keeps:
 /// - A capture's file is written once and never rewritten or moved.
-/// - Convert, add under and reparent only ever rewrite `tree.tw`.
+/// - Convert, add under, reparent, move, rename and delete only ever rewrite `tree.tw`.
 /// - The master key stays inside this package and is never logged.
 ///
 /// Not thread-safe: use one instance from one place at a time.
@@ -158,6 +158,36 @@ public final class Vault {
     public func reparent(_ nodeID: NodeID, to newParent: NodeID?) throws {
         var next = tree
         try next.reparent(nodeID, to: newParent)
+        try saveTree(next)
+    }
+
+    /// Move a node to position `index` among `parent`'s children (or the roots
+    /// when `parent` is nil), counted as if the node were already removed; an
+    /// index past either end is clamped. Moving within the same parent
+    /// reorders siblings. Rewrites only `tree.tw`, and nothing when the tree
+    /// would not change.
+    public func moveNode(_ nodeID: NodeID, to parent: NodeID?, at index: Int) throws {
+        var next = tree
+        try next.move(nodeID, to: parent, at: index)
+        if next != tree { try saveTree(next) }
+    }
+
+    /// Give a node a new title. The capture it came from keeps its words.
+    /// Rewrites only `tree.tw`, and nothing when the title is unchanged.
+    public func renameNode(_ nodeID: NodeID, to title: String) throws {
+        let trimmed = RustText.trim(title)
+        guard !trimmed.isEmpty else { throw VaultError.emptyTitle }
+        var next = tree
+        try next.rename(nodeID, to: trimmed)
+        if next != tree { try saveTree(next) }
+    }
+
+    /// Delete a node and promote its children, in order, into its place. Its
+    /// source capture stays in `notes/` and `manifest` and shows as queued in
+    /// the stream again. Rewrites only `tree.tw`.
+    public func deleteNode(_ nodeID: NodeID) throws {
+        var next = tree
+        try next.remove(nodeID)
         try saveTree(next)
     }
 

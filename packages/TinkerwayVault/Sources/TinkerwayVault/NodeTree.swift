@@ -74,20 +74,60 @@ package struct NodeTree: Equatable {
     /// roots when `newParent` is nil. Same parent is a no-op.
     mutating func reparent(_ id: NodeID, to newParent: NodeID?) throws {
         guard let node = nodes[id] else { throw VaultError.nodeNotFound }
+        try checkMove(id, to: newParent)
+        if node.parentID == newParent { return }
+        detach(id)
+        attach(id, to: newParent, at: Int.max)
+    }
+
+    /// Move `id` to position `index` among `newParent`'s children (or the
+    /// roots when `newParent` is nil), counted without `id` itself. An index
+    /// past either end is clamped.
+    mutating func move(_ id: NodeID, to newParent: NodeID?, at index: Int) throws {
+        guard nodes[id] != nil else { throw VaultError.nodeNotFound }
+        try checkMove(id, to: newParent)
+        detach(id)
+        attach(id, to: newParent, at: index)
+    }
+
+    /// Replace the title of `id`. The title must already be trimmed and non-empty.
+    mutating func rename(_ id: NodeID, to title: String) throws {
+        guard let node = nodes[id] else { throw VaultError.nodeNotFound }
+        nodes[id] = node.with(title: title)
+    }
+
+    /// Remove `id` and put its children, in order, where it was.
+    mutating func remove(_ id: NodeID) throws {
+        guard let node = nodes[id] else { throw VaultError.nodeNotFound }
+        if let parentID = node.parentID, let parent = nodes[parentID] {
+            nodes[parentID] = parent.with(childIDs: parent.childIDs.flatMap { $0 == id ? node.childIDs : [$0] })
+        } else {
+            rootIDs = rootIDs.flatMap { $0 == id ? node.childIDs : [$0] }
+        }
+        for childID in node.childIDs {
+            nodes[childID] = nodes[childID]?.with(parentID: node.parentID)
+        }
+        nodes[id] = nil
+    }
+
+    private func checkMove(_ id: NodeID, to newParent: NodeID?) throws {
         if newParent == id { throw VaultError.cycle }
         if let parent = newParent {
             guard nodes[parent] != nil else { throw VaultError.nodeNotFound }
             if isAncestor(id, of: parent) { throw VaultError.cycle }
         }
-        if node.parentID == newParent { return }
+    }
 
-        detach(id)
-        if let parentID = newParent, let parent = nodes[parentID] {
-            nodes[parentID] = parent.with(childIDs: parent.childIDs + [id])
+    /// Insert a detached `id` under `parentID` (or the roots) at a clamped index.
+    private mutating func attach(_ id: NodeID, to parentID: NodeID?, at index: Int) {
+        if let parentID, let parent = nodes[parentID] {
+            var childIDs = parent.childIDs
+            childIDs.insert(id, at: min(max(index, 0), childIDs.count))
+            nodes[parentID] = parent.with(childIDs: childIDs)
         } else {
-            rootIDs.append(id)
+            rootIDs.insert(id, at: min(max(index, 0), rootIDs.count))
         }
-        nodes[id] = nodes[id]?.with(parentID: newParent)
+        nodes[id] = nodes[id]?.with(parentID: parentID)
     }
 
     private func isAncestor(_ ancestor: NodeID, of start: NodeID) -> Bool {
@@ -262,6 +302,10 @@ extension Node {
     }
 
     func with(parentID: NodeID?) -> Node {
+        Node(id: id, title: title, parentID: parentID, childIDs: childIDs, sourceNoteID: sourceNoteID, createdAt: createdAt)
+    }
+
+    func with(title: String) -> Node {
         Node(id: id, title: title, parentID: parentID, childIDs: childIDs, sourceNoteID: sourceNoteID, createdAt: createdAt)
     }
 }
