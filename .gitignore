@@ -4,6 +4,7 @@
 target/
 
 # Xcode / Swift
+.build/
 DerivedData/
 build/
 *.xcuserstate

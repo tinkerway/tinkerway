@@ -1,0 +1,42 @@
+{
+  "testKeyHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "wrongKeyHex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "fixedEnvelope": {
+    "nonceHex": "000102030405060708090a0b",
+    "plaintextUtf8": "hello private note",
+    "expectedEnvelopeHex": "54573031000102030405060708090a0b2f67ba77aac5b269e437f6ffd4c91602f7b39c1af4fda395cc9b1c5e15ecf3164f63"
+  },
+  "fixedNoteNte1": {
+    "id": "0102030405060708090a0b0c0d0e0f10",
+    "capturedAt": 1700000000,
+    "rawText": "  keep  spaces\nand trailing\n",
+    "expectedPlaintextHex": "4e5445313031303230333034303530363037303830393061306230633064306530663130000000006553f10020206b65657020207370616365730a616e6420747261696c696e670a"
+  },
+  "fixedTreeV1": {
+    "expectedPlaintextUtf8": "TWTREE 1\nR 11111111111111111111111111111111\nN 11111111111111111111111111111111 10 0102030405060708090a0b0c0d0e0f10 - 1 22222222222222222222222222222222\n6\nParent\nN 22222222222222222222222222222222 11 1112131415161718191a1b1c1d1e1f20 11111111111111111111111111111111 0\n21\nChild\nwith newline…\n",
+    "expectedPlaintextHex": "54575452454520310a522031313131313131313131313131313131313131313131313131313131313131310a4e203131313131313131313131313131313131313131313131313131313131313131203130203031303230333034303530363037303830393061306230633064306530663130202d20312032323232323232323232323232323232323232323232323232323232323232320a360a506172656e740a4e20323232323232323232323232323232323232323232323232323232323232323220313120313131323133313431353136313731383139316131623163316431653166323020313131313131313131313131313131313131313131313131313131313131313120300a32310a4368696c640a77697468206e65776c696e65e280a60a"
+  },
+  "populatedVault": {
+    "path": "populated-vault",
+    "sampleNoteFile": "populated-vault/notes/b88eefd7c502db2d8e8d826e246d2775.tw",
+    "legacyNoteId": "102030405060708090a0b0c0d0e0f001",
+    "newlineNodeId": "54a6416e2cb29764f76574208713d095",
+    "queuedNoteId": "adc79cbb3b2a1fe1a03526c4aaf967e3",
+    "snapshot": {"notes":[{"id":"212a408413eadf2d23ce3c322b84e65b","capturedAt":1797676291,"rawText":"Second root thought"},{"id":"adc79cbb3b2a1fe1a03526c4aaf967e3","capturedAt":1797676291,"rawText":"   Quick queued thought — not converted yet\n"},{"id":"b88eefd7c502db2d8e8d826e246d2775","capturedAt":1797676291,"rawText":"  Project   kickoff  2024/1/5  notes\n\nSecond paragraph stays verbatim.\n"},{"id":"c390a371c85f2660b092e5df7ee28ddd","capturedAt":1797676291,"rawText":"Nested item\nwith newline & café\nDetails here."},{"id":"fc56b4bef886ff4663dd972126b89c03","capturedAt":1797676291,"rawText":"Follow up with design team about the outline hierarchy and keyboard shortcuts"},{"id":"102030405060708090a0b0c0d0e0f001","capturedAt":1700000001,"rawText":"Legacy title\n\nOriginal Demo v1 body."}],"stream":[{"id":"102030405060708090a0b0c0d0e0f001","capturedAt":1700000001,"rawText":"Legacy title\n\nOriginal Demo v1 body.","status":"queued"},{"id":"b88eefd7c502db2d8e8d826e246d2775","capturedAt":1797676291,"rawText":"  Project   kickoff  2024/1/5  notes\n\nSecond paragraph stays verbatim.\n","status":"organized","nodeId":"4cf00102378390336c89e6c4fedf6a42","title":"Project kickoff 2024-01-05 notes"},{"id":"fc56b4bef886ff4663dd972126b89c03","capturedAt":1797676291,"rawText":"Follow up with design team about the outline hierarchy and keyboard shortcuts","status":"organized","nodeId":"2af9d0830269d5c9db1b869b98d5f6b6","title":"Follow up with design team about the outline…"},{"id":"c390a371c85f2660b092e5df7ee28ddd","capturedAt":1797676291,"rawText":"Nested item\nwith newline & café\nDetails here.","status":"organized","nodeId":"54a6416e2cb29764f76574208713d095","title":"Nested item\nwith newline & café"},{"id":"adc79cbb3b2a1fe1a03526c4aaf967e3","capturedAt":1797676291,"rawText":"   Quick queued thought — not converted yet\n","status":"queued"},{"id":"212a408413eadf2d23ce3c322b84e65b","capturedAt":1797676291,"rawText":"Second root thought","status":"organized","nodeId":"87b746685b78e8aad5e9aecfcc1cd896","title":"Second root thought"}],"tree":[{"id":"4cf00102378390336c89e6c4fedf6a42","title":"Project kickoff 2024-01-05 notes","parentId":null,"childIds":["2af9d0830269d5c9db1b869b98d5f6b6"],"sourceNoteId":"b88eefd7c502db2d8e8d826e246d2775","createdAt":1797676291,"children":[{"id":"2af9d0830269d5c9db1b869b98d5f6b6","title":"Follow up with design team about the outline…","parentId":"4cf00102378390336c89e6c4fedf6a42","childIds":["54a6416e2cb29764f76574208713d095"],"sourceNoteId":"fc56b4bef886ff4663dd972126b89c03","createdAt":1797676291,"children":[{"id":"54a6416e2cb29764f76574208713d095","title":"Nested item\nwith newline & café","parentId":"2af9d0830269d5c9db1b869b98d5f6b6","childIds":[],"sourceNoteId":"c390a371c85f2660b092e5df7ee28ddd","createdAt":1797676291,"children":[]}]}]},{"id":"87b746685b78e8aad5e9aecfcc1cd896","title":"Second root thought","parentId":null,"childIds":[],"sourceNoteId":"212a408413eadf2d23ce3c322b84e65b","createdAt":1797676291,"children":[]}]}
+  },
+  "emptyTreeVault": {
+    "path": "empty-tree-vault",
+    "snapshot": {"notes":[{"id":"7ded104bbd70b57fff71f9f8b8123c00","capturedAt":1797676291,"rawText":"First thought in an empty tree"},{"id":"c785f0d017e10b9ec0ddffa1cf2cf02f","capturedAt":1797676291,"rawText":"Second thought\nwith two lines"}],"stream":[{"id":"7ded104bbd70b57fff71f9f8b8123c00","capturedAt":1797676291,"rawText":"First thought in an empty tree","status":"queued"},{"id":"c785f0d017e10b9ec0ddffa1cf2cf02f","capturedAt":1797676291,"rawText":"Second thought\nwith two lines","status":"queued"}],"tree":[]}
+  },
+  "broken": {
+    "tamperedByte": "broken/tampered-byte.tw",
+    "tamperedTag": "broken/tampered-tag.tw",
+    "badMagic": "broken/bad-magic.tw",
+    "truncated": "broken/truncated.tw",
+    "mismatchedNoteId": "broken/mismatched-note-id.tw",
+    "mismatchedExpectedId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "badManifestVault": "broken/bad-manifest-vault",
+    "badTreeVersionVault": "broken/bad-tree-version-vault",
+    "corruptTreeVault": "broken/corrupt-tree-vault"
+  }
+}

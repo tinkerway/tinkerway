@@ -44,8 +44,9 @@ Status values: Not started, In progress, In review, Done. Amp updates the Status
 - **Repo rules to update, with Rinas's yes in the PR:** `docs/architecture.md` (names Tauri as the shell and Rust crates as the home of domain logic), `docs/data-and-privacy.md` (lists approved Rust crates), CI (add a macOS job for the Swift tests), and `.gitleaks.toml` only if the test key trips it (ask first).
 - **Done when:** the app opens Rinas's existing vault with nothing lost; a thought captured from any app shows up in the Stream as Queued; Convert, add under, indent and outdent persist after relaunch; the Tauri app still reads what the Mac app wrote; the Swift tests pass the test vectors on macOS CI and `cargo test -p tinkerway-vault` still passes on Linux CI; the key never reaches UI code.
 - **Ask Rinas first:** the minimum macOS version and the default shortcut.
-- **Status:** Not started (brief ready, 19 Dec)
+- **Status:** In progress
 - **Notes:**
+  - 19 Dec: PR opened for Step 1 part 1 (`docs/vault-format.md`, Rust-generated `fixtures/vault-v1/`, `TinkerwayVault` + `TinkerwayVaultApple` Swift package and tests, docs updates, and macOS Swift CI). Paused before PRs 2 and 3 awaiting Rinas's answers on minimum macOS version and default quick-capture shortcut.
 
 ### Step 2: Edit the tree
 

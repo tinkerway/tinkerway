@@ -1,0 +1,27 @@
+name: swift
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: swift test (TinkerwayVault)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: jdx/mise-action@v3
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-macos
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: swift test (TinkerwayVault + Rust interop)
+        run: swift test --package-path packages/TinkerwayVault
