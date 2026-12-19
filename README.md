@@ -2,20 +2,19 @@
 
 # Tinkerway
 
-The personal OS.
+One encrypted tree for your thoughts, projects, and tools.
 
-Organize your life, your work, and everything in between. Everything is a node in one living tree — with you at the root. People, notes, work, and agents all live in the same place. The home base is a folder of files you own.
+Capture fast on Mac, organize into one private node tree you own, view live data from the tools behind each project, and grant AI agents access only to the branch a task needs. Everything stays encrypted in local `.tw` files with the key in your Apple Keychain.
 
 ## App
 
-Capture a thought, read the whole input stream, convert a queued item into a nested tree, and click a node to read the original words. Raw captures stay sealed and unchanged in encrypted `.tw` files (OS keystore master key). Desktop shell under [`apps/tinkerway-tauri`](apps/tinkerway-tauri/) ([Tauri 2](https://v2.tauri.app/) + system webview + plain HTML/CSS/JS); vault IO in [`crates/tinkerway-vault`](crates/tinkerway-vault/) with no UI types. Run: [`apps/tinkerway-tauri/README.md`](apps/tinkerway-tauri/README.md). Norms: [`docs/`](docs/).
+Native SwiftUI macOS 14+ app under [`apps/tinkerway-mac`](apps/tinkerway-mac/) built on [`packages/TinkerwayVault`](packages/TinkerwayVault/) (Apple frameworks only: SwiftUI, AppKit, CryptoKit, Security, Carbon). Hit `⌘⇧N` anywhere on your Mac to seal a thought into an immutable Stream, convert captures into one nested Tree, and click any node to read the original words. Raw captures stay sealed and unchanged in encrypted `.tw` files, and the master key never reaches UI code. Plan: [`ROADMAP.md`](ROADMAP.md). Norms: [`docs/`](docs/).
 
 ```bash
-mise install
-cargo run -p tinkerway-tauri
+swift run --package-path apps/tinkerway-mac
 ```
 
-If Tauri ACL files go missing under mbx, use `MBX_DISABLE=1 cargo run -p tinkerway-tauri`.
+The Rust vault crate ([`crates/tinkerway-vault`](crates/tinkerway-vault/)) and Tauri shell ([`apps/tinkerway-tauri`](apps/tinkerway-tauri/)) stay in the repo as the format v1 reference (`cargo run -p tinkerway-tauri`; use `MBX_DISABLE=1` if Tauri ACL files go missing under mbx). Run notes: [`apps/tinkerway-mac/README.md`](apps/tinkerway-mac/README.md) and [`apps/tinkerway-tauri/README.md`](apps/tinkerway-tauri/README.md).
 
 ## Housekeeping
 

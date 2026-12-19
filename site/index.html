@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tinkerway — The personal OS</title>
-  <meta name="description" content="Tinkerway is the personal OS. Organize your life, your work, and everything in between.">
+  <title>Tinkerway: One encrypted tree for your thoughts, projects, and tools</title>
+  <meta name="description" content="A private, encrypted Mac app for organizing your thoughts and projects in one tree, connecting live views from your tools, and granting AI agents access branch by branch.">
   <style>
     :root { color-scheme: light; }
     html, body { margin: 0; min-height: 100%; background: #fff; color: #111; }
@@ -77,21 +77,21 @@
 <body>
   <main>
     <h1>tinkerway</h1>
-    <p class="line">The personal OS.</p>
-    <p class="sub">Organize your life, your work, and everything in between.</p>
-    <p class="lead">Everything is a node in one living tree — with you at the root. People, notes, work, and agents all live in the same place.</p>
+    <p class="line">One encrypted tree for your thoughts, projects, and tools.</p>
+    <p class="sub">Capture fast on Mac, organize into one private node tree you own, and bring live views and scoped AI agents straight to the branch they belong to.</p>
+    <p class="lead">Keep your private context local and encrypted on your Mac instead of scattered across cloud chats or plaintext folders.</p>
     <div class="pillars">
       <section>
-        <h2>You at the root</h2>
-        <p>One tree for life, work, and everything. You sit at the top.</p>
+        <h2>Capture first, organize in one tree</h2>
+        <p>Hit <code>⌘⇧N</code> anywhere on your Mac to seal a thought into an immutable stream, then place it into one nested tree when it takes shape.</p>
       </section>
       <section>
-        <h2>Raw notes in, structured nodes out</h2>
-        <p>Capture first, without folders. The original source stays intact.</p>
+        <h2>Encrypted on your device</h2>
+        <p>Notes and tree structure live in local AES-256-GCM <code>.tw</code> files under a public byte-level spec, with the master key kept in your Apple Keychain.</p>
       </section>
       <section>
-        <h2>People and agents inside</h2>
-        <p>They live in the same tree, scoped to the exact branch they belong to.</p>
+        <h2>Live tool views and branch grants (on the roadmap)</h2>
+        <p>Nodes will connect to the tools behind a project (such as a live database view) and let Claude, Amp, or Cursor read only the exact branch you grant, deny by default, with a log.</p>
       </section>
     </div>
     <figure>
@@ -102,8 +102,8 @@
         alt="Tinkerway window: input stream with queued and organized captures"
       >
     </figure>
-    <p>Words stay on your machine. Tauri shell, Rust vault, encrypted local <code>.tw</code> files, key in the OS keychain. Nothing leaves the device for this demo.</p>
-    <p class="links"><a href="https://github.com/tinkerway/tinkerway">Source</a></p>
+    <p>Early alpha. Native SwiftUI macOS 14+ app on <code>TinkerwayVault</code> (Swift, Apple frameworks only), with the Rust vault and Tauri app kept as the format v1 reference. Nothing readable leaves your device.</p>
+    <p class="links"><a href="https://github.com/tinkerway/tinkerway">Source</a> · <a href="https://github.com/tinkerway/tinkerway/blob/main/ROADMAP.md">Roadmap</a></p>
   </main>
 </body>
 </html>

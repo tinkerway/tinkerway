@@ -31,9 +31,14 @@ Threat model (v0): resist casual filesystem browse and sync/backup of vault file
 
 Raw notes store verbatim text inside the ciphertext and are never rewritten. Titles live on derived nodes in `tree.tw`. The input stream lists every capture (queued or organized) after unlock. Lists decrypt on unlock.
 
-## Integrations are outbound only
+## Integrations, live node views, and branch-level grants
 
-Handoff means **tinkerway →** Cursor agent / MCP / local API (instructions out, results back). It does **not** mean other apps mount or read the vault as markdown.
+Sibling apps must never mount or read the vault as plaintext files on disk. External tools and AI agents connect only through explicit per-node connections or a local MCP gatekeeper hosted inside the Mac app:
+
+- **Deny by default.** An agent or external tool sees nothing until the user explicitly grants a specific branch (a node and its descendants) or attaches a connection to a node.
+- **Scoped and logged.** Agent grants start read-only, every request is logged with what was read and when, and the master key never leaves `TinkerwayVault`.
+- **Per-node live views.** A node may connect to an external source (such as a project's database or status feed) to render a live view inside Tinkerway, without ever storing credentials in the repo or exposing unrelated vault branches.
+- **Local only.** The gatekeeper serves local clients on the user's machine; nothing readable is sent to Tinkerway servers.
 
 ## Export vs sync
 
