@@ -5,14 +5,14 @@ import TinkerwayVaultKeychain
 
 /// Which layer is active in the main workspace.
 public enum WorkspaceLayer: String, CaseIterable, Identifiable, Sendable {
-    case stream
     case tree
+    case stream
 
     public var id: String { rawValue }
     public var title: String {
         switch self {
+        case .tree: return "Outline"
         case .stream: return "Stream"
-        case .tree: return "Tree"
         }
     }
 }
@@ -47,9 +47,21 @@ public struct VisibleTreeRow: Identifiable, Equatable, Sendable {
     public let previousSiblingID: NodeID?
     public let parentID: NodeID?
     public let grandparentID: NodeID?
+    public let siblingIndex: Int
+    public let siblingCount: Int
 
     public var canIndent: Bool { previousSiblingID != nil }
     public var canOutdent: Bool { parentID != nil }
+    public var canMoveUp: Bool { siblingIndex > 0 }
+    public var canMoveDown: Bool { siblingIndex < siblingCount - 1 }
+}
+
+/// A node offered in a picker (Move to, Quick Capture destination), in
+/// outline order with its depth for indentation.
+public struct NodeChoice: Identifiable, Equatable, Sendable {
+    public let id: NodeID
+    public let title: String
+    public let depth: Int
 }
 
 /// Minimal vault interface consumed by `VaultModel`.
@@ -64,6 +76,9 @@ public protocol VaultBacking: AnyObject {
     @discardableResult func createNode(title: String, under parentID: NodeID?) throws -> NodeID
     @discardableResult func addUnder(_ parentID: NodeID, rawText: String) throws -> NodeID
     func reparent(_ nodeID: NodeID, to newParent: NodeID?) throws
+    func moveNode(_ nodeID: NodeID, to parent: NodeID?, at index: Int) throws
+    func renameNode(_ nodeID: NodeID, to title: String) throws
+    func deleteNode(_ nodeID: NodeID) throws
 }
 
 extension Vault: VaultBacking {
@@ -96,9 +111,12 @@ public final class VaultModel {
     public private(set) var forest: [TreeNode] = []
     public private(set) var collapsedIDs: Set<NodeID> = []
 
-    public var selectedLayer: WorkspaceLayer = .stream
+    public var selectedLayer: WorkspaceLayer = .tree
     public var selection: DetailSelection?
     public var aimedParentID: NodeID?
+    /// Where Quick Capture files new thoughts: under this node, or into
+    /// Stream as Queued when nil.
+    public var quickCaptureTargetID: NodeID?
     public var composeText: String = ""
     public var lastActionError: String?
 
@@ -170,8 +188,16 @@ public final class VaultModel {
         } catch {
             lastActionError = String(describing: error)
         }
-        if selection == nil, let latest = streamItems.last {
-            selection = .note(latest.id)
+        // Forget references to nodes that no longer exist (deleted).
+        if let aimed = aimedParentID, findNode(aimed, in: forest) == nil { aimedParentID = nil }
+        if let target = quickCaptureTargetID, findNode(target, in: forest) == nil { quickCaptureTargetID = nil }
+        if case .node(let id) = selection, findNode(id, in: forest) == nil { selection = nil }
+        if selection == nil {
+            if let firstRoot = forest.first {
+                selection = .node(firstRoot.id)
+            } else if let latest = streamItems.last {
+                selection = .note(latest.id)
+            }
         }
     }
 
@@ -188,6 +214,30 @@ public final class VaultModel {
     public var aimedParentTitle: String? {
         guard let aimedParentID else { return nil }
         return findNode(aimedParentID, in: forest)?.title
+    }
+
+    public var quickCaptureTargetTitle: String? {
+        guard let quickCaptureTargetID else { return nil }
+        return findNode(quickCaptureTargetID, in: forest)?.title
+    }
+
+    /// The node `id` with its children, wherever it sits in the outline.
+    public func treeNode(_ id: NodeID) -> TreeNode? {
+        findNode(id, in: forest)
+    }
+
+    /// Every node in outline order, ignoring collapsed state.
+    public var nodeChoices: [NodeChoice] {
+        var choices: [NodeChoice] = []
+        appendChoices(from: forest, depth: 0, excluding: nil, into: &choices)
+        return choices
+    }
+
+    /// Parents `nodeID` can move under: every node outside its own subtree.
+    public func moveDestinations(for nodeID: NodeID) -> [NodeChoice] {
+        var choices: [NodeChoice] = []
+        appendChoices(from: forest, depth: 0, excluding: nodeID, into: &choices)
+        return choices
     }
 
     public var visibleTreeRows: [VisibleTreeRow] {
@@ -290,6 +340,16 @@ public final class VaultModel {
         }
     }
 
+    /// Quick Capture: file `rawText` under `quickCaptureTargetID` when set,
+    /// otherwise into Stream as Queued.
+    @discardableResult
+    public func quickCapture(_ rawText: String) -> Bool {
+        if let target = quickCaptureTargetID {
+            return addUnder(parentID: target, rawText: rawText) != nil
+        }
+        return capture(rawText)
+    }
+
     /// Convert a queued capture into a root node in Tree.
     @discardableResult
     public func convert(noteID: NoteID) -> NodeID? {
@@ -325,6 +385,63 @@ public final class VaultModel {
             lastActionError = String(describing: error)
             return nil
         }
+    }
+
+    /// Create a node directly (no capture): a project at the top level when
+    /// `parentID` is nil, otherwise the last child of `parentID`.
+    @discardableResult
+    public func createNode(title: String, under parentID: NodeID? = nil) -> NodeID? {
+        guard let vault else { return nil }
+        do {
+            let nodeID = try vault.createNode(title: title, under: parentID)
+            if let parentID { collapsedIDs.remove(parentID) }
+            lastActionError = nil
+            reload()
+            selectedLayer = .tree
+            selection = .node(nodeID)
+            return nodeID
+        } catch VaultError.emptyTitle {
+            return nil
+        } catch {
+            lastActionError = String(describing: error)
+            return nil
+        }
+    }
+
+    @discardableResult
+    public func rename(nodeID: NodeID, to title: String) -> Bool {
+        perform { try $0.renameNode(nodeID, to: title) }
+    }
+
+    /// Delete `nodeID`; its children move up into its place and its source
+    /// capture goes back to Queued in Stream.
+    @discardableResult
+    public func delete(nodeID: NodeID) -> Bool {
+        let parentID = findParentID(of: nodeID)
+        guard perform({ try $0.deleteNode(nodeID) }) else { return false }
+        selection = parentID.map { .node($0) } ?? forest.first.map { .node($0.id) }
+        return true
+    }
+
+    /// Move `nodeID` to the end of `parentID`'s children (top level when nil).
+    @discardableResult
+    public func move(nodeID: NodeID, to parentID: NodeID?) -> Bool {
+        guard perform({ try $0.moveNode(nodeID, to: parentID, at: Int.max) }) else { return false }
+        if let parentID { collapsedIDs.remove(parentID) }
+        selection = .node(nodeID)
+        return true
+    }
+
+    @discardableResult
+    public func moveUp(nodeID: NodeID) -> Bool {
+        guard let row = visibleTreeRows.first(where: { $0.id == nodeID }), row.canMoveUp else { return false }
+        return perform { try $0.moveNode(nodeID, to: row.parentID, at: row.siblingIndex - 1) }
+    }
+
+    @discardableResult
+    public func moveDown(nodeID: NodeID) -> Bool {
+        guard let row = visibleTreeRows.first(where: { $0.id == nodeID }), row.canMoveDown else { return false }
+        return perform { try $0.moveNode(nodeID, to: row.parentID, at: row.siblingIndex + 1) }
     }
 
     /// Indent `nodeID` under its previous sibling.
@@ -416,7 +533,34 @@ public final class VaultModel {
         quickCaptureShortcut = shortcutStore.reset()
     }
 
+    /// Run a tree edit, reload, and report failures in `lastActionError`.
+    private func perform(_ edit: (any VaultBacking) throws -> Void) -> Bool {
+        guard let vault else { return false }
+        do {
+            try edit(vault)
+            lastActionError = nil
+            reload()
+            return true
+        } catch VaultError.emptyTitle {
+            return false
+        } catch {
+            lastActionError = String(describing: error)
+            return false
+        }
+    }
+
     // MARK: - Tree traversal helpers
+
+    private func appendChoices(from nodes: [TreeNode], depth: Int, excluding: NodeID?, into choices: inout [NodeChoice]) {
+        for node in nodes where node.id != excluding {
+            choices.append(NodeChoice(id: node.id, title: node.title, depth: depth))
+            appendChoices(from: node.children, depth: depth + 1, excluding: excluding, into: &choices)
+        }
+    }
+
+    private func findParentID(of id: NodeID) -> NodeID? {
+        findNode(id, in: forest)?.parentID
+    }
 
     private func appendRows(
         from nodes: [TreeNode],
@@ -439,7 +583,9 @@ public final class VaultModel {
                     sourceNoteID: node.sourceNoteID,
                     previousSiblingID: prevSibling,
                     parentID: parentID,
-                    grandparentID: grandparentID
+                    grandparentID: grandparentID,
+                    siblingIndex: index,
+                    siblingCount: nodes.count
                 )
             )
             if !collapsed && !node.children.isEmpty {

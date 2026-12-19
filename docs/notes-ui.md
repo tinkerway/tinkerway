@@ -1,14 +1,14 @@
 # Mac workspace: outline, stream, and quick capture
 
-Tinkerway's Mac app (`apps/tinkerway-mac`) pairs a nested **Tree** outline for organizing projects and work with an immutable **Stream** of raw captures, plus a global **Quick Capture** panel (`⌥Space`) that works over any app without Accessibility permission.
+Tinkerway's Mac app (`apps/tinkerway-mac`) opens on a nested **Outline** of projects and work, next to an immutable **Stream** of raw captures, plus a global **Quick Capture** panel (`⌥Space`) that works over any app without Accessibility permission.
 
 ## Workspace layout
 
-- **Split view:** The left pane holds the active layer (**Tree** or **Stream**) with the compose dock pinned at the bottom. The right pane shows the read-only detail view for the selected node or capture.
-- **Quick Capture (`⌥Space` or menu bar icon):** Opens a floating panel over any app. **Enter** seals the capture into `notes/<id>.tw` and appends it to **Stream** as **Queued**; **Shift+Enter** inserts a newline; **Esc** dismisses. Customize the shortcut in **Settings (`⌘,`)**.
-- **Stream:** Chronological history of every capture, marked **Queued** or **Organized**. Click a queued row to inspect the original text or hit **Convert** to derive a root node. Click an organized row (or **Show in tree**) to jump straight to its node in **Tree**.
-- **Tree:** WorkFlowy-style nested outline with collapse/expand, **Add under (`+`)**, **Indent (`→`)**, and **Outdent (`←`)**. Nodes can be derived from a capture or created directly as project/area branches (optional `sourceNoteID`, Step 2).
-- **Detail pane:** Displays the selected node's breadcrumb and title, plus its immutable **Original capture** when backed by a source note.
+- **Split view:** The left pane holds the active layer (**Outline**, the default, or **Stream**) with the compose dock pinned at the bottom. The right pane shows the detail view for the selected node or capture.
+- **Quick Capture (`⌥Space` or menu bar icon):** Opens a floating panel over any app. Its destination menu files the thought into **Stream** as **Queued** or straight under a chosen node, and keeps that choice until changed (**Quick Capture Here** on a node sets it too; a bolt marks it in the outline). **Enter** saves; **Shift+Enter** inserts a newline; **Esc** dismisses. Customize the shortcut in **Settings (`⌘,`)**.
+- **Stream:** Chronological history of every capture, marked **Queued** or **Organized**. Click a queued row to inspect the original text or hit **Convert** to derive a root node. Click an organized row (or **Show in outline**) to jump straight to its node.
+- **Outline:** WorkFlowy-style nested outline with collapse/expand, **New project**, **Add under (`+`)**, **Indent (`→`)**, and **Outdent (`←`)**. Each node's **⋯** or right-click menu adds **Rename**, **New Node Inside**, **Move Up**/**Move Down** (also `⌥⌘↑`/`⌥⌘↓` on the selected node), **Move To** (a picker of every parent outside the node's own branch), and **Delete**. Deleting promotes the node's children into its place and returns its capture, if any, to Stream as Queued. Nodes can be derived from a capture or created directly as projects or areas (no source capture).
+- **Detail pane:** Displays the selected node's breadcrumb and title, **Rename**, **Move To** and **Delete**, plus its immutable **Original capture** when backed by a source note. Renaming changes only the node title, never the capture.
 
 ## One source of structure
 

@@ -2,11 +2,39 @@ import SwiftUI
 import TinkerwayMacCore
 import TinkerwayVault
 
+/// An outline edit that needs a prompt, confirmation or sheet first.
+enum NodeRequest {
+    case create(under: NodeID?)
+    case rename(NodeID)
+    case move(NodeID)
+    case delete(NodeID)
+}
+
+private enum TitlePrompt: Identifiable, Equatable {
+    case create(under: NodeID?)
+    case rename(NodeID)
+
+    var id: String {
+        switch self {
+        case .create(let parentID): return "create-\(parentID?.rawValue ?? "-")"
+        case .rename(let nodeID): return "rename-\(nodeID.rawValue)"
+        }
+    }
+}
+
+private struct MoveRequest: Identifiable {
+    let id: NodeID
+}
+
 struct MainView: View {
     @Bindable var model: VaultModel
     var onOpenQuickCapture: () -> Void
     @State private var composeHeight: CGFloat = 28
     @State private var composeFocusToken: Int = 1
+    @State private var titlePrompt: TitlePrompt?
+    @State private var titleDraft = ""
+    @State private var pendingDeleteID: NodeID?
+    @State private var moveRequest: MoveRequest?
 
     var body: some View {
         Group {
@@ -28,9 +56,133 @@ struct MainView: View {
             leftWorkspacePane
                 .frame(minWidth: 420, idealWidth: 500)
 
-            DetailPaneView(model: model)
+            DetailPaneView(model: model, onRequest: handle)
                 .frame(minWidth: 300, idealWidth: 360)
         }
+        .background(reorderShortcuts)
+        .sheet(item: $titlePrompt) { _ in
+            TitlePromptSheet(
+                heading: titlePromptHeading,
+                message: titlePromptMessage,
+                confirmLabel: titlePromptConfirmLabel,
+                title: $titleDraft,
+                onCommit: {
+                    commitTitlePrompt()
+                    titlePrompt = nil
+                },
+                onCancel: { titlePrompt = nil }
+            )
+        }
+        .confirmationDialog(deleteHeading, isPresented: isDeletePresented, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                if let id = pendingDeleteID { _ = model.delete(nodeID: id) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(deleteMessage)
+        }
+        .sheet(item: $moveRequest) { request in
+            MoveNodeSheet(model: model, nodeID: request.id) { moveRequest = nil }
+        }
+    }
+
+    private var isDeletePresented: Binding<Bool> {
+        Binding(get: { pendingDeleteID != nil }, set: { if !$0 { pendingDeleteID = nil } })
+    }
+
+    private func handle(_ request: NodeRequest) {
+        switch request {
+        case .create(let parentID):
+            titleDraft = ""
+            titlePrompt = .create(under: parentID)
+        case .rename(let nodeID):
+            titleDraft = nodeTitle(nodeID) ?? ""
+            titlePrompt = .rename(nodeID)
+        case .move(let nodeID):
+            moveRequest = MoveRequest(id: nodeID)
+        case .delete(let nodeID):
+            pendingDeleteID = nodeID
+        }
+    }
+
+    private func commitTitlePrompt() {
+        switch titlePrompt {
+        case .create(let parentID):
+            _ = model.createNode(title: titleDraft, under: parentID)
+        case .rename(let nodeID):
+            _ = model.rename(nodeID: nodeID, to: titleDraft)
+        case nil:
+            break
+        }
+    }
+
+    private func nodeTitle(_ id: NodeID) -> String? {
+        model.treeNode(id)?.title
+    }
+
+    private var titlePromptHeading: String {
+        switch titlePrompt {
+        case .create(nil): return "New project"
+        case .create(.some): return "New node"
+        case .rename: return "Rename"
+        case nil: return ""
+        }
+    }
+
+    private var titlePromptConfirmLabel: String {
+        if case .rename = titlePrompt { return "Rename" }
+        return "Create"
+    }
+
+    private var titlePromptMessage: String {
+        switch titlePrompt {
+        case .create(nil):
+            return "A project sits at the top of your outline. Capture thoughts into it later."
+        case .create(.some(let parentID)):
+            return "Inside “\(oneLine(nodeTitle(parentID) ?? ""))”."
+        case .rename(let nodeID):
+            return model.treeNode(nodeID)?.sourceNoteID != nil
+                ? "Only the node title changes. The original capture keeps its words."
+                : ""
+        case nil:
+            return ""
+        }
+    }
+
+    private var deleteHeading: String {
+        guard let id = pendingDeleteID else { return "" }
+        return "Delete “\(oneLine(nodeTitle(id) ?? ""))”?"
+    }
+
+    private var deleteMessage: String {
+        guard let id = pendingDeleteID, let node = model.treeNode(id) else { return "" }
+        var parts: [String] = []
+        if !node.children.isEmpty {
+            parts.append(node.children.count == 1
+                ? "Its child moves up into its place."
+                : "Its \(node.children.count) children move up into its place.")
+        }
+        if node.sourceNoteID != nil {
+            parts.append("The original capture stays in Stream as Queued.")
+        }
+        return parts.joined(separator: " ")
+    }
+
+    /// ⌥⌘↑ / ⌥⌘↓ reorder the selected node among its siblings.
+    private var reorderShortcuts: some View {
+        Group {
+            Button("Move up") {
+                if case .node(let id) = model.selection { _ = model.moveUp(nodeID: id) }
+            }
+            .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+            Button("Move down") {
+                if case .node(let id) = model.selection { _ = model.moveDown(nodeID: id) }
+            }
+            .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .accessibilityHidden(true)
     }
 
     private var leftWorkspacePane: some View {
@@ -67,7 +219,8 @@ struct MainView: View {
                         onAimCompose: { parentID in
                             model.aimCompose(at: parentID)
                             composeFocusToken += 1
-                        }
+                        },
+                        onRequest: handle
                     )
                 }
             }
@@ -92,8 +245,8 @@ struct MainView: View {
             Spacer()
 
             HStack(spacing: 4) {
-                layerTabButton(.stream, badgeCount: model.queuedCount)
                 layerTabButton(.tree, badgeCount: 0)
+                layerTabButton(.stream, badgeCount: model.queuedCount)
             }
             .padding(3)
             .background(Theme.cardSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -191,9 +344,8 @@ struct MainView: View {
                 ComposeTextView(
                     text: $model.composeText,
                     measuredHeight: $composeHeight,
-                    placeholder: model.aimedParentTitle != nil
-                        ? "Add a child thought…"
-                        : "What's new?",
+                    placeholder: model.aimedParentTitle.map { "Add to \(oneLine($0))…" }
+                        ?? "Capture a thought to Stream…",
                     focusToken: composeFocusToken,
                     onSubmit: {
                         _ = model.submitCompose()
@@ -405,7 +557,7 @@ private struct StreamRowView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.slate)
 
-                    Button("Show in tree") {
+                    Button("Show in outline") {
                         model.showInTree(nodeID: nodeID)
                     }
                     .buttonStyle(.bordered)
@@ -463,41 +615,57 @@ private struct StreamRowView: View {
 private struct TreeOutlineView: View {
     @Bindable var model: VaultModel
     var onAimCompose: (NodeID) -> Void
+    var onRequest: (NodeRequest) -> Void
 
     var body: some View {
         let rows = model.visibleTreeRows
         VStack(spacing: 0) {
-            if model.queuedCount > 0 {
-                HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                if model.queuedCount > 0 {
                     Text("\(model.queuedCount) queued \(model.queuedCount == 1 ? "capture" : "captures") in Stream")
                         .font(.caption)
                         .foregroundStyle(Theme.slate)
-                    Spacer()
                     Button("Open Stream") {
                         model.selectedLayer = .stream
                     }
                     .buttonStyle(.link)
                     .font(.caption.weight(.medium))
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 8)
-                .background(Theme.cardSurface.opacity(0.65))
-                Divider().overlay(Theme.horizon.opacity(0.6))
+                Spacer()
+                Button {
+                    onRequest(.create(under: nil))
+                } label: {
+                    Label("New project", systemImage: "plus")
+                        .font(.caption.weight(.medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("Create a project at the top of the outline")
             }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 8)
+            .background(Theme.cardSurface.opacity(0.65))
+            Divider().overlay(Theme.horizon.opacity(0.6))
 
             if rows.isEmpty {
                 VStack(spacing: 10) {
-                    Image(systemName: "list.bullet.indent")
+                    Image(systemName: "folder.badge.plus")
                         .font(.system(size: 28))
                         .foregroundStyle(Theme.muted)
-                    Text("No nodes in the tree yet.")
+                    Text("Start with a project.")
                         .font(.headline)
                         .foregroundStyle(Theme.ink)
-                    Text("Convert a queued capture from Stream, then nest and organize it here.")
+                    Text("Projects and areas sit at the top of your outline. Capture thoughts straight into them, or convert captures from Stream.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)
-                        .frame(maxWidth: 320)
+                        .frame(maxWidth: 340)
+                    Button("New project") {
+                        onRequest(.create(under: nil))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.accent)
+                    .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(24)
@@ -508,7 +676,8 @@ private struct TreeOutlineView: View {
                             TreeRowView(
                                 row: row,
                                 model: model,
-                                onAimCompose: { onAimCompose(row.id) }
+                                onAimCompose: { onAimCompose(row.id) },
+                                onRequest: onRequest
                             )
                         }
                     }
@@ -524,7 +693,12 @@ private struct TreeRowView: View {
     let row: VisibleTreeRow
     @Bindable var model: VaultModel
     var onAimCompose: () -> Void
+    var onRequest: (NodeRequest) -> Void
     @State private var isHovered = false
+
+    private var isQuickCaptureTarget: Bool {
+        model.quickCaptureTargetID == row.id
+    }
 
     private var isSelected: Bool {
         if case .node(let id) = model.selection {
@@ -559,10 +733,17 @@ private struct TreeRowView: View {
             }
 
             Text(row.title)
-                .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
+                .font(.system(size: 13.5, weight: isSelected || row.depth == 0 ? .semibold : .regular))
                 .foregroundStyle(Theme.ink)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
+
+            if isQuickCaptureTarget {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Theme.accent)
+                    .help("Quick Capture files new thoughts here")
+            }
 
             if row.isCollapsed && row.childCount > 0 {
                 Text("\(row.childCount)")
@@ -594,6 +775,18 @@ private struct TreeRowView: View {
                     enabled: row.canOutdent,
                     action: { _ = model.outdent(nodeID: row.id) }
                 )
+                Menu {
+                    nodeMenuItems
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Theme.slate)
+                        .frame(width: 22, height: 22)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("More actions")
             }
             .opacity(isHovered || isSelected || isAimed ? 1 : 0.35)
         }
@@ -615,6 +808,28 @@ private struct TreeRowView: View {
         .onTapGesture {
             model.openNodeDetail(nodeID: row.id)
         }
+        .contextMenu { nodeMenuItems }
+    }
+
+    @ViewBuilder
+    private var nodeMenuItems: some View {
+        Button("Rename…") { onRequest(.rename(row.id)) }
+        Button("New Node Inside…") { onRequest(.create(under: row.id)) }
+        Button("Capture Here") { onAimCompose() }
+        Divider()
+        Button("Move Up") { _ = model.moveUp(nodeID: row.id) }
+            .disabled(!row.canMoveUp)
+        Button("Move Down") { _ = model.moveDown(nodeID: row.id) }
+            .disabled(!row.canMoveDown)
+        Button("Move To…") { onRequest(.move(row.id)) }
+        Divider()
+        if isQuickCaptureTarget {
+            Button("Quick Capture to Stream") { model.quickCaptureTargetID = nil }
+        } else {
+            Button("Quick Capture Here") { model.quickCaptureTargetID = row.id }
+        }
+        Divider()
+        Button("Delete…", role: .destructive) { onRequest(.delete(row.id)) }
     }
 
     private func rowIconButton(
@@ -646,6 +861,7 @@ private struct TreeRowView: View {
 
 private struct DetailPaneView: View {
     @Bindable var model: VaultModel
+    var onRequest: (NodeRequest) -> Void
 
     var body: some View {
         Group {
@@ -682,7 +898,7 @@ private struct DetailPaneView: View {
 
                         HStack(spacing: 10) {
                             if let nodeID = detail.nodeID, model.selectedLayer != .tree {
-                                Button("Show in tree") {
+                                Button("Show in outline") {
                                     model.showInTree(nodeID: nodeID)
                                 }
                                 .buttonStyle(.bordered)
@@ -696,6 +912,16 @@ private struct DetailPaneView: View {
                                 .buttonStyle(.borderedProminent)
                                 .tint(Theme.accent)
                                 .controlSize(.small)
+                            }
+
+                            if let nodeID = detail.nodeID {
+                                Button("Rename…") { onRequest(.rename(nodeID)) }
+                                    .controlSize(.small)
+                                Button("Move To…") { onRequest(.move(nodeID)) }
+                                    .controlSize(.small)
+                                Spacer()
+                                Button("Delete…", role: .destructive) { onRequest(.delete(nodeID)) }
+                                    .controlSize(.small)
                             }
                         }
 
@@ -743,10 +969,10 @@ private struct DetailPaneView: View {
                     Image(systemName: "doc.text.magnifyingglass")
                         .font(.system(size: 28))
                         .foregroundStyle(Theme.muted)
-                    Text("Original words live here")
+                    Text("Nothing selected")
                         .font(.headline)
                         .foregroundStyle(Theme.ink)
-                    Text("Select a capture in Stream or a node in Tree to inspect its immutable text.")
+                    Text("Select a node in the outline or a capture in Stream to see its details and original words.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)
@@ -758,4 +984,137 @@ private struct DetailPaneView: View {
         }
         .background(Theme.detailSurface)
     }
+}
+
+// MARK: - Title prompt
+
+/// Asks for a node title (new project, new node, rename). Return confirms,
+/// Esc cancels, and an empty title cannot be confirmed.
+private struct TitlePromptSheet: View {
+    let heading: String
+    let message: String
+    let confirmLabel: String
+    @Binding var title: String
+    var onCommit: () -> Void
+    var onCancel: () -> Void
+    @FocusState private var isFocused: Bool
+
+    private var canCommit: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(heading)
+                .font(.headline)
+                .foregroundStyle(Theme.ink)
+            if !message.isEmpty {
+                Text(message)
+                    .font(.callout)
+                    .foregroundStyle(Theme.slate)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            TextField("Title", text: $title)
+                .textFieldStyle(.roundedBorder)
+                .focused($isFocused)
+                .onSubmit { if canCommit { onCommit() } }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel, action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                Button(confirmLabel, action: onCommit)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canCommit)
+            }
+        }
+        .padding(18)
+        .frame(width: 380)
+        .onAppear { isFocused = true }
+    }
+}
+
+// MARK: - Move sheet
+
+/// Pick a new parent for a node: the top level or any node outside its own
+/// branch. The node lands at the end of the chosen parent's children.
+private struct MoveNodeSheet: View {
+    @Bindable var model: VaultModel
+    let nodeID: NodeID
+    var onClose: () -> Void
+
+    /// `.some(nil)` is the top level; `nil` is nothing picked yet.
+    @State private var destination: NodeID??
+
+    private enum Choice: Hashable {
+        case topLevel
+        case node(NodeID)
+    }
+
+    var body: some View {
+        let destinations = model.moveDestinations(for: nodeID)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Move “\(oneLine(model.treeNode(nodeID)?.title ?? ""))” to…")
+                .font(.headline)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+
+            List(selection: selectionBinding) {
+                Label("Top level (project)", systemImage: "square.stack.3d.up")
+                    .tag(Choice.topLevel)
+                ForEach(destinations) { choice in
+                    Text(oneLine(choice.title))
+                        .lineLimit(1)
+                        .padding(.leading, CGFloat(choice.depth) * 16)
+                        .tag(Choice.node(choice.id))
+                }
+            }
+            .listStyle(.bordered)
+            .frame(minHeight: 240)
+
+            HStack {
+                Text("It moves with its whole branch, to the end of the chosen node.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.muted)
+                Spacer()
+                Button("Cancel", role: .cancel, action: onClose)
+                    .keyboardShortcut(.cancelAction)
+                Button("Move") {
+                    if case .some(let parent) = destination {
+                        _ = model.move(nodeID: nodeID, to: parent)
+                    }
+                    onClose()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(destination == nil)
+            }
+        }
+        .padding(18)
+        .frame(width: 440)
+    }
+
+    private var selectionBinding: Binding<Choice?> {
+        Binding(
+            get: {
+                switch destination {
+                case .none: return nil
+                case .some(.none): return .topLevel
+                case .some(.some(let id)): return .node(id)
+                }
+            },
+            set: { choice in
+                switch choice {
+                case .none: destination = nil
+                case .topLevel: destination = .some(nil)
+                case .node(let id): destination = .some(id)
+                }
+            }
+        )
+    }
+}
+
+// MARK: - Helpers
+
+/// Titles may hold new lines; menus, headings and prompts show one line.
+func oneLine(_ title: String) -> String {
+    title.replacingOccurrences(of: "\n", with: " ")
 }

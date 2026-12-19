@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import TinkerwayMacCore
+import TinkerwayVault
 
 /// Floating non-activating panel that opens over any app when the global
 /// quick-capture shortcut or menu bar item is triggered.
@@ -127,13 +128,19 @@ private struct QuickCaptureView: View {
                 Image(systemName: "point.3.connected.trianglepath.dotted")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.accent)
-                Text("Quick Capture")
+                Text("Quick Capture to")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.ink)
+                    .fixedSize()
+                if model.isUnlocked {
+                    destinationMenu
+                }
                 Spacer()
-                Text("Enter to save · ⇧↩ new line · Esc")
+                Text("↩ save · Esc")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.muted)
+                    .fixedSize()
+                    .help("Enter saves, Shift+Enter adds a new line, Esc closes")
             }
 
             if model.isUnlocked {
@@ -141,7 +148,8 @@ private struct QuickCaptureView: View {
                     ComposeTextView(
                         text: $state.text,
                         measuredHeight: $editorHeight,
-                        placeholder: "Capture a thought to Stream…",
+                        placeholder: model.quickCaptureTargetTitle.map { "Add to \(oneLine($0))…" }
+                            ?? "Capture a thought to Stream…",
                         focusToken: state.focusToken,
                         minHeight: 40,
                         maxHeight: 160,
@@ -159,7 +167,7 @@ private struct QuickCaptureView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!canSend)
-                    .help("Save to Stream (Enter)")
+                    .help(model.quickCaptureTargetTitle.map { "Add to \(oneLine($0)) (Enter)" } ?? "Save to Stream (Enter)")
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -186,9 +194,41 @@ private struct QuickCaptureView: View {
         .padding(32)
     }
 
+    /// Stream, or any node in outline order; the choice sticks until changed.
+    private var destinationMenu: some View {
+        Menu {
+            Toggle("Stream", isOn: destinationBinding(nil))
+            let choices = model.nodeChoices
+            if !choices.isEmpty {
+                Divider()
+                ForEach(choices) { choice in
+                    Toggle(String(repeating: "    ", count: choice.depth) + oneLine(choice.title),
+                           isOn: destinationBinding(choice.id))
+                }
+            }
+        } label: {
+            // Menu labels ignore truncation modes, so long titles are cut here.
+            Text(model.quickCaptureTargetTitle.map { title in
+                let line = oneLine(title)
+                return line.count > 24 ? line.prefix(23) + "…" : line
+            } ?? "Stream")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Choose where Quick Capture files this thought")
+    }
+
+    /// On when `target` is the current destination; turning it on selects it.
+    private func destinationBinding(_ target: NodeID?) -> Binding<Bool> {
+        Binding(
+            get: { model.quickCaptureTargetID == target },
+            set: { if $0 { model.quickCaptureTargetID = target } }
+        )
+    }
+
     private func submit() {
         guard canSend else { return }
-        if model.capture(state.text) {
+        if model.quickCapture(state.text) {
             state.text = ""
             onDismiss()
         }

@@ -159,6 +159,52 @@ private final class FakeVault: VaultBacking {
         )
     }
 
+    func moveNode(_ nodeID: NodeID, to parent: NodeID?, at index: Int) throws {
+        guard nodesByID[nodeID] != nil else { throw VaultError.nodeNotFound }
+        var cur = parent
+        while let id = cur {
+            if id == nodeID { throw VaultError.cycle }
+            guard let node = nodesByID[id] else { throw VaultError.nodeNotFound }
+            cur = node.parentID
+        }
+        detach(nodeID)
+        var siblings = parent.map { nodesByID[$0]!.childIDs } ?? rootIDs
+        siblings.insert(nodeID, at: min(max(index, 0), siblings.count))
+        setChildren(of: parent, to: siblings)
+        nodesByID[nodeID] = nodesByID[nodeID]!.with(parentID: parent)
+    }
+
+    func renameNode(_ nodeID: NodeID, to title: String) throws {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw VaultError.emptyTitle }
+        guard let node = nodesByID[nodeID] else { throw VaultError.nodeNotFound }
+        nodesByID[nodeID] = node.with(title: trimmed)
+    }
+
+    func deleteNode(_ nodeID: NodeID) throws {
+        guard let node = nodesByID[nodeID] else { throw VaultError.nodeNotFound }
+        let siblings = node.parentID.map { nodesByID[$0]!.childIDs } ?? rootIDs
+        setChildren(of: node.parentID, to: siblings.flatMap { $0 == nodeID ? node.childIDs : [$0] })
+        for child in node.childIDs {
+            nodesByID[child] = nodesByID[child]!.with(parentID: node.parentID)
+        }
+        nodesByID[nodeID] = nil
+    }
+
+    private func detach(_ nodeID: NodeID) {
+        let parent = nodesByID[nodeID]!.parentID
+        let siblings = parent.map { nodesByID[$0]!.childIDs } ?? rootIDs
+        setChildren(of: parent, to: siblings.filter { $0 != nodeID })
+    }
+
+    private func setChildren(of parent: NodeID?, to childIDs: [NodeID]) {
+        if let parent {
+            nodesByID[parent] = nodesByID[parent]!.with(childIDs: childIDs)
+        } else {
+            rootIDs = childIDs
+        }
+    }
+
     private func derive(noteID: NoteID, parentID: NodeID?) throws -> NodeID {
         guard let note = notes.first(where: { $0.id == noteID }) else {
             throw VaultError.noteNotFound
@@ -265,6 +311,58 @@ final class VaultModelTests: XCTestCase {
         XCTAssertTrue(model.outdent(nodeID: child2))
         XCTAssertEqual(model.visibleTreeRows.first(where: { $0.id == child2 })?.depth, 0)
         XCTAssertFalse(model.outdent(nodeID: child2)) // root cannot outdent
+    }
+
+    func testProjectOutlineEditingAndAimedQuickCapture() throws {
+        let model = makeModel()
+        XCTAssertEqual(model.selectedLayer, .tree, "the app lands on the outline")
+
+        let alpha = try XCTUnwrap(model.createNode(title: "Alpha"))
+        let beta = try XCTUnwrap(model.createNode(title: "Beta"))
+        let spec = try XCTUnwrap(model.createNode(title: "Spec", under: alpha))
+        XCTAssertNil(model.createNode(title: "   "))
+        XCTAssertEqual(model.selection, .node(spec))
+        XCTAssertTrue(model.streamItems.isEmpty, "direct nodes capture nothing")
+
+        // Quick Capture aimed at Beta files under Beta; without a target it queues in Stream.
+        model.quickCaptureTargetID = beta
+        XCTAssertEqual(model.quickCaptureTargetTitle, "Beta")
+        XCTAssertTrue(model.quickCapture("Call the printer"))
+        XCTAssertTrue(model.quickCapture("Book venue"))
+        let call = try XCTUnwrap(model.visibleTreeRows.first { $0.title == "Call the printer" })
+        XCTAssertEqual(call.parentID, beta)
+        XCTAssertEqual(model.queuedCount, 0)
+
+        // Reorder siblings: Book venue up, then Alpha down below Beta.
+        let book = try XCTUnwrap(model.visibleTreeRows.first { $0.title == "Book venue" }?.id)
+        XCTAssertTrue(model.moveUp(nodeID: book))
+        XCTAssertEqual(model.visibleTreeRows.filter { $0.parentID == beta }.map(\.id), [book, call.id])
+        XCTAssertFalse(model.moveUp(nodeID: book), "already first")
+        XCTAssertTrue(model.moveDown(nodeID: alpha))
+        XCTAssertEqual(model.forest.map(\.id), [beta, alpha])
+        XCTAssertFalse(model.moveDown(nodeID: alpha), "already last")
+
+        // Move to: a node's own subtree is never offered as a destination.
+        XCTAssertEqual(model.moveDestinations(for: beta).map(\.title), ["Alpha", "Spec"])
+        XCTAssertTrue(model.move(nodeID: book, to: spec))
+        XCTAssertEqual(model.visibleTreeRows.first { $0.id == book }?.depth, 2)
+
+        XCTAssertTrue(model.rename(nodeID: beta, to: "  Beta launch "))
+        XCTAssertEqual(model.quickCaptureTargetTitle, "Beta launch")
+        XCTAssertFalse(model.rename(nodeID: beta, to: ""))
+
+        // Delete Beta: its child takes its place, the target clears, and the
+        // capture behind a deleted derived node goes back to Queued.
+        XCTAssertTrue(model.delete(nodeID: beta))
+        XCTAssertEqual(model.forest.map(\.id), [call.id, alpha])
+        XCTAssertNil(model.quickCaptureTargetID)
+        XCTAssertTrue(model.delete(nodeID: call.id))
+        XCTAssertEqual(model.queuedCount, 1)
+        XCTAssertTrue(model.delete(nodeID: spec))
+        XCTAssertEqual(model.selection, .node(alpha), "deleting selects the parent")
+        XCTAssertEqual(model.forest.first?.children.map(\.id), [book])
+        XCTAssertTrue(model.quickCapture("Loose thought"))
+        XCTAssertEqual(model.queuedCount, 2)
     }
 
     func testEmptyCaptureIsIgnoredAndUnlockFailureIsReportedCleanly() {

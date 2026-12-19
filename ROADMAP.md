@@ -32,7 +32,7 @@ The first goal is a version Rinas uses and enjoys every day. Other people come a
 | 11 Dec 2026 | Capture a thought, nest it, read the original (retired Tauri v1) | #4 |
 | Before 11 Dec | Capture a thought, then read it back: encrypted vault, Keychain key (retired Tauri v1) | #1 |
 
-Today's app is the native SwiftUI Mac app (`apps/tinkerway-mac`) on `packages/TinkerwayVault`: capture, global quick capture (`⌥Space`), Stream (Queued and Organized), Convert (title cleanup), Tree (add under, indent, outdent), and the original text. It has no rename, delete, links, search, export, backup, or local MCP gatekeeper yet.
+Today's app is the native SwiftUI Mac app (`apps/tinkerway-mac`) on `packages/TinkerwayVault`: it opens on the project Outline (create projects and nodes directly, add under, indent, outdent, rename, delete with children promoted, move to any parent, reorder siblings), with capture, global quick capture (`⌥Space`) aimed at Stream or a chosen node, Stream (Queued and Organized), Convert (title cleanup), and the original text. It has no links, search, export, backup, or local MCP gatekeeper yet.
 
 ## Build order
 
@@ -58,10 +58,11 @@ Status values: Not started, In progress, In review, Done. Amp updates the Status
 - **In scope:** rename a node; delete a node (promote its children up to its parent, keep the original capture in Stream); move a node to any parent with a picker; reorder siblings; create a node directly (for organizing projects and branches without needing a messy capture first, backed by optional `sourceNoteID` in `TWTREE 1`); aim quick capture at a chosen node; shift default app landing and copy toward the project outline. Spec and vectors first, then the Swift package and its tests, then the Mac app.
 - **Out of scope:** editing captured text (captures remain immutable), undo history, bulk edits.
 - **Done when:** create, rename, delete, move and reorder work in the Mac app, survive relaunch, and are covered by package tests.
-- **Status:** Not started
+- **Status:** In review
 - **Notes:**
   - 19 Dec: `TWTREE 1` extended to allow `-` in the source note slot, with `Node.sourceNoteID` optional and `Vault.createNode(title:under:)` added so Step 2 can create direct project nodes without breaking existing v1 vaults.
   - 19 Dec: Rinas settled delete behavior (promote children up, keep original capture in Stream) and confirmed captured text stays immutable. Can run in parallel with Step 3 (local MCP) and Step 4 (Mac packaging).
+  - 19 Dec: Built. `TinkerwayVault` gained `moveNode(_:to:at:)`, `renameNode(_:to:)` and `deleteNode(_:)` with no change to the `TWTREE 1` layout (spec rows in `docs/vault-format.md` §8, tests on the `nested` fixture). The Mac app opens on the Outline with **New project**, a node menu (rename, new node inside, move up/down, move to, delete), `⌥⌘↑`/`⌥⌘↓` reordering, and a Quick Capture destination menu. Checked end to end on macOS 27 against a scratch vault, including relaunch. Waiting on Rinas to try it on his vault.
 
 ### Step 3: Single-branch local MCP gatekeeper (v0.1 · Track 1B)
 
