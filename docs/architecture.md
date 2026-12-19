@@ -52,7 +52,7 @@ site/                  # tinkerway.ai landing page (Cloudflare Worker)
 - Store structure outside `tree.tw` (no folders of notes, no titles inside note files).
 - Call SwiftUI, AppKit, Keychain, or iCloud APIs from `Sources/TinkerwayVault`.
 - Expose plaintext vault files on disk to sibling apps or AI agents (local MCP access in Step 3 goes through explicit, deny-by-default, logged branch grants hosted inside `apps/tinkerway-mac`).
-- Change format v1 in a way that breaks existing vaults without a version bump and migration path.
+- Change the vault format without updating `docs/vault-format.md` and `fixtures/vault-v1/` first. Until testers have real data, the format may change in place with no migration code (existing personal vaults are recreated or converted once by a throwaway script); after that, any breaking change needs a version bump and a migration path.
 - Add another UI stack, a third-party Swift package, cloud sync, or automatic reorganization without an explicit decision from Rinas.
 
 ## Run

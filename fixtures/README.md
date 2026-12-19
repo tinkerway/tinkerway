@@ -24,4 +24,4 @@ Run the Swift test suite against these fixtures on macOS:
 swift test --package-path packages/TinkerwayVault
 ```
 
-Format v1 fixtures are frozen. When format v2 lands in Step 4, Swift will generate new v2 vectors alongside these.
+These fixtures stay fixed until Step 5 adds node metadata fields to the tree format. Step 5 regenerates them in place to match the new layout; there is no migration, since nobody uses Tinkerway in production yet.
