@@ -18,8 +18,8 @@ The first goal is a version Rinas uses and enjoys every day. Other people come a
 - **The format spec is the product.** `docs/vault-format.md` describes every file byte by byte, and a folder of test vectors (fixed inputs, exact expected bytes, and broken files that must fail) defines what correct means. Change the spec and vectors first, then the code. Any later core for Windows or Android, in Swift or Rust, must pass the same vectors.
 - **The Rust crate and Tauri app are reference.** `crates/tinkerway-vault` and `apps/tinkerway-tauri` stay in the repo as the reference for format v1 until the Mac app replaces them. Removing them needs Rinas's yes.
 - **Native Apple apps first.** SwiftUI on Mac, then iPhone. Other platforms come later.
-- **Small, demoable pull requests.** Each PR leads with what can be demoed in plain words (see `.cursor/rules/pr-feature-first.mdc`). Nothing is merged without Rinas's review.
-- **New dependencies need Rinas's yes.** Apple frameworks only by default. List anything else in the PR description.
+- **Small, demoable slices.** Build in small slices Rinas can run and test before shipping to `main` (no formal PR ceremony required).
+- **New dependencies need Rinas's yes.** Apple frameworks only by default. Ask before adding anything else.
 - **License:** Rinas chose Apache-2.0 on 19 Dec, plus a trademark on the name, with paid parts such as a sync relay kept closed. The repo is still under O'Saasy until a lawyer checks the switch. Don't change LICENSE without Rinas.
 
 ## Already shipped
@@ -46,7 +46,7 @@ Status values: Not started, In progress, In review, Done. Amp updates the Status
 - **Ask Rinas first:** the minimum macOS version and the default shortcut.
 - **Status:** In progress
 - **Notes:**
-  - 19 Dec: PR #7, format v1 spec (`docs/vault-format.md`), Rust-generated test fixtures (`fixtures/vault-v1/`), `TinkerwayVault` Swift package, and macOS CI. Remaining in Step 1: SwiftUI Mac app at `apps/tinkerway-mac`.
+  - 19 Dec: PR #7, format v1 spec (`docs/vault-format.md`), Rust-generated test fixtures (`fixtures/vault-v1/`), `TinkerwayVault` Swift package, and macOS CI. Added Keychain existing-vault guard and Swift-to-Rust interop test (`aa38ec2`). Rinas picked **macOS 14+** and **`⌘⇧N`** as default quick-capture shortcut; building `apps/tinkerway-mac`.
 
 ### Step 2: Edit the tree
 
@@ -130,10 +130,12 @@ These wait until Rinas has used steps 1 to 6, so the details come from real use.
 | 19 Dec 2026 | Vault format v2 before sync: authenticated header, a vault key wrapped by separate keys, a tree two devices can merge |
 | 19 Dec 2026 | Storage stays encrypted, with a Markdown export |
 | 19 Dec 2026 | License: Apache-2.0 plus trademark, paid parts closed (not yet applied) |
+| 19 Dec 2026 | Ship small, demoable slices directly to `main` (no formal PR ceremony); remove `.cursor/rules/pr-feature-first.mdc` |
+| 19 Dec 2026 | Step 1 Mac app targets macOS 14+ with `⌘⇧N` as the default quick-capture shortcut |
 
 ## How to keep this file
 
-- Amp updates a step's Status when work starts, when a PR opens and when it merges, and adds a dated line under Notes for anything learned or changed ("20 Dec: PR #7 opened, vault format spec").
-- Move finished work into Already shipped with its PR number.
+- Amp updates a step's Status when work starts, when a slice is ready for review, and when it ships, and adds a dated line under Notes for anything learned or changed.
+- Move finished work into Already shipped with its PR or commit reference.
 - Don't change the order, scope or decisions without Rinas's yes. Put a proposed change under Notes as a question instead.
 - Add new decisions to Decisions made with the date.

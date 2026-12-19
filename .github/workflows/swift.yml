@@ -38,5 +38,17 @@ jobs:
             exit 1
           fi
 
-      - name: swift test
+      - name: swift test (vault package)
         run: swift test --package-path packages/TinkerwayVault
+
+      - name: Mac app imports no CryptoKit or VaultKey
+        run: |
+          if grep -rnE '(import[[:space:]]+CryptoKit|([^[:alnum:]_]|^)VaultKey([^[:alnum:]_]|$))' apps/tinkerway-mac/Sources; then
+            echo "Mac app must not import CryptoKit or touch VaultKey" >&2
+            exit 1
+          fi
+
+      - name: swift build & test (TinkerwayMac)
+        run: |
+          swift build --package-path apps/tinkerway-mac
+          swift test --package-path apps/tinkerway-mac
