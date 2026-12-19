@@ -48,3 +48,6 @@ hk.local.pkl
 
 # Tauri generated schemas (local build)
 apps/tinkerway-tauri/gen/
+
+# Amp orb portals
+.amp/portals/*
