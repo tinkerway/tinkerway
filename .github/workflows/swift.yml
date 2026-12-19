@@ -45,3 +45,7 @@ jobs:
         run: |
           swift build --package-path apps/tinkerway-mac
           swift test --package-path apps/tinkerway-mac
+
+      # Keep the tester packaging path building. No Developer ID on CI, so ad hoc.
+      - name: Package Tinkerway.app and DMG (ad hoc)
+        run: ./apps/tinkerway-mac/scripts/package-dmg.sh

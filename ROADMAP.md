@@ -78,9 +78,10 @@ Status values: Not started, In progress, In review, Done. Amp updates the Status
 - **In scope:** signed, notarized `Tinkerway.app` bundle and downloadable DMG; wire `apps/tinkerway-mac/Assets/icon-1024.png` as the app icon; set app display name to `Tinkerway` (replacing `TinkerwayMac` in the menu bar and Settings); confirm vault path behavior (unsandboxed vs. App Sandbox).
 - **Out of scope:** Mac App Store distribution, auto-updater, iPhone bundle.
 - **Done when:** a tester can drag `Tinkerway.app` from a signed DMG, launch it with the real app icon and name, and open or create an encrypted vault cleanly.
-- **Status:** Not started
+- **Status:** In progress
 - **Notes:**
   - 19 Dec: Added to the v0.1 build order (parallel with Steps 2 and 3) per Rinas's v0.1 shippable-software bar.
+  - 19 Dec: Added `apps/tinkerway-mac/scripts/package-dmg.sh`: a universal (Apple silicon and Intel) release `Tinkerway.app` in a drag-to-Applications DMG, signed with Developer ID and the hardened runtime, notarized with `notarytool`, stapled, and checked with Gatekeeper. CI builds an ad hoc DMG on every push so the script keeps working. Tested on a clean macOS 15 Mac with a throwaway signing identity: the app installs from the DMG, shows the Tinkerway name and icon, creates a new vault and Keychain key, and reopens it after relaunch. The app stays unsandboxed: App Sandbox would move the vault into a container and cut it off from the existing Keychain item, and Developer ID distribution doesn't need it. Blocked: Developer ID certificates and notarization need the paid Apple Developer Program, which Rinas doesn't have yet. Until then, Rinas tests an ad hoc DMG (first launch needs **Open Anyway** in Privacy & Security).
 
 ### Step 5: Encrypted node metadata and first live tool views (v0.1 · Track 2)
 
