@@ -18,4 +18,4 @@ Stay on the current branch. Do not switch branches. Do not discard local work.
 5. Read `git log --oneline <old>..<new>` for the commits that came from the remote, and the pull's file list. Report:
    - The old commit and the new commit.
    - A short summary of what changed, in plain language. Group files. Do not paste the full file list when it is long.
-   - Commands the user should run, only when the diff shows they are needed. Examples: `mise install` when `mise.toml` changes, `cargo build` or `cargo test` when Rust crates or `Cargo.lock` change, a package install when a lockfile for that package manager changes. If no command is needed, say that.
+   - Commands the user should run, only when the diff shows they are needed. Examples: `mise install` when `mise.toml` changes, `swift test --package-path packages/TinkerwayVault` or `swift test --package-path apps/tinkerway-mac` when Swift packages change. If no command is needed, say that.

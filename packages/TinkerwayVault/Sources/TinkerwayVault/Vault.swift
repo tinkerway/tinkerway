@@ -136,6 +136,23 @@ public final class Vault {
 
     // MARK: Tree
 
+    /// Create a node directly in the tree without capturing a source note.
+    /// Rewrites only `tree.tw` and never touches `notes/` or `manifest`.
+    @discardableResult
+    public func createNode(title: String, under parentID: NodeID? = nil) throws -> NodeID {
+        let trimmed = RustText.trim(title)
+        guard !trimmed.isEmpty else { throw VaultError.emptyTitle }
+        if let parentID {
+            guard tree.node(parentID) != nil else { throw VaultError.nodeNotFound }
+        }
+        let node = Node(id: .generate(), title: trimmed, parentID: parentID, childIDs: [],
+                        sourceNoteID: nil, createdAt: clock())
+        var next = tree
+        try next.insert(node)
+        try saveTree(next)
+        return node.id
+    }
+
     /// Move a node to the end of a new parent's children, or to the end of the
     /// roots when `newParent` is nil. Rewrites only `tree.tw`.
     public func reparent(_ nodeID: NodeID, to newParent: NodeID?) throws {
@@ -154,9 +171,11 @@ public final class Vault {
         return node
     }
 
-    /// The immutable capture a node was made from.
-    public func source(of nodeID: NodeID) throws -> Note {
-        try readNote(node(nodeID).sourceNoteID)
+    /// The immutable capture a node was made from, or `nil` when the node was
+    /// created directly without a source capture.
+    public func source(of nodeID: NodeID) throws -> Note? {
+        guard let sourceNoteID = try node(nodeID).sourceNoteID else { return nil }
+        return try readNote(sourceNoteID)
     }
 
     // MARK: Private

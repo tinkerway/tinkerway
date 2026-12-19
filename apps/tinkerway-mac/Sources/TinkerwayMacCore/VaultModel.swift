@@ -30,7 +30,7 @@ public struct DetailContent: Equatable, Sendable {
     public let rawText: String
     public let capturedAt: UInt64
     public let isReadable: Bool
-    public let noteID: NoteID
+    public let noteID: NoteID?
     public let nodeID: NodeID?
     public let breadcrumb: [String]
 }
@@ -43,7 +43,7 @@ public struct VisibleTreeRow: Identifiable, Equatable, Sendable {
     public let childCount: Int
     public let hasChildren: Bool
     public let isCollapsed: Bool
-    public let sourceNoteID: NoteID
+    public let sourceNoteID: NoteID?
     public let previousSiblingID: NodeID?
     public let parentID: NodeID?
     public let grandparentID: NodeID?
@@ -58,9 +58,10 @@ public struct VisibleTreeRow: Identifiable, Equatable, Sendable {
 public protocol VaultBacking: AnyObject {
     func stream() -> [StreamItem]
     func forest() throws -> [TreeNode]
-    func source(of nodeID: NodeID) throws -> Note
+    func source(of nodeID: NodeID) throws -> Note?
     @discardableResult func capture(_ rawText: String) throws -> NoteID
     @discardableResult func convert(_ noteID: NoteID) throws -> NodeID
+    @discardableResult func createNode(title: String, under parentID: NodeID?) throws -> NodeID
     @discardableResult func addUnder(_ parentID: NodeID, rawText: String) throws -> NodeID
     func reparent(_ nodeID: NodeID, to newParent: NodeID?) throws
 }
@@ -219,16 +220,28 @@ public final class VaultModel {
 
         case .node(let nodeID):
             guard let treeNode = findNode(nodeID, in: forest) else { return nil }
-            let source = try? vault.source(of: nodeID)
-            let streamItem = streamItems.first(where: { $0.id == treeNode.sourceNoteID })
             let breadcrumb = pathTitles(to: nodeID, in: forest) ?? [treeNode.title]
+            guard let sourceNoteID = treeNode.sourceNoteID else {
+                return DetailContent(
+                    heading: treeNode.title,
+                    subtitle: "Outline node",
+                    rawText: "",
+                    capturedAt: treeNode.node.createdAt,
+                    isReadable: true,
+                    noteID: nil,
+                    nodeID: treeNode.id,
+                    breadcrumb: breadcrumb
+                )
+            }
+            let source = try? vault.source(of: nodeID)
+            let streamItem = streamItems.first(where: { $0.id == sourceNoteID })
             return DetailContent(
                 heading: treeNode.title,
                 subtitle: "Derived node",
                 rawText: source?.rawText ?? streamItem?.rawText ?? "",
                 capturedAt: source?.capturedAt ?? streamItem?.capturedAt ?? treeNode.node.createdAt,
                 isReadable: source != nil || (streamItem?.isReadable ?? false),
-                noteID: treeNode.sourceNoteID,
+                noteID: sourceNoteID,
                 nodeID: treeNode.id,
                 breadcrumb: breadcrumb
             )

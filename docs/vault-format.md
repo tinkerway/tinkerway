@@ -1,15 +1,13 @@
 # Vault format v1
 
-This is the on-disk format written and read by the Rust crate [`crates/tinkerway-vault`](../crates/tinkerway-vault/) today, described closely enough to build a reader from this page alone. The Swift package [`packages/TinkerwayVault`](../packages/TinkerwayVault/) implements the same format. Where this page and the Rust crate disagree, the Rust crate wins and this page has a bug.
+This is the on-disk format read and written by [`packages/TinkerwayVault`](../packages/TinkerwayVault/), described closely enough to build a reader from this page alone.
 
-Test vaults made by the Rust crate, with a fixed test key, live in [`fixtures/vault-v1/`](../fixtures/vault-v1/) (see [`fixtures/README.md`](../fixtures/README.md)).
+Frozen format v1 test vaults with a fixed test key live in [`fixtures/vault-v1/`](../fixtures/vault-v1/) (see [`fixtures/README.md`](../fixtures/README.md)).
 
 ## 1. Folder layout
 
 ```text
-~/Library/Application Support/ai.tinkerway.app/   # macOS
-$XDG_DATA_HOME/ai.tinkerway.app/                  # Linux (default ~/.local/share/ai.tinkerway.app/)
-  master-key            # Linux fallback key file only; never on macOS (see §3)
+~/Library/Application Support/ai.tinkerway.app/
   vault/                # the vault root
     manifest            # plaintext: which captures exist, in capture order
     notes/
@@ -17,10 +15,10 @@ $XDG_DATA_HOME/ai.tinkerway.app/                  # Linux (default ~/.local/shar
     tree.tw             # encrypted: every node and all nesting
 ```
 
-- The vault root is `<Application Support or XDG data dir>/ai.tinkerway.app/vault/`. The Rust crate gets the base folder from the `directories` crate (`BaseDirs::data_dir()`).
+- The default vault root on macOS is `~/Library/Application Support/ai.tinkerway.app/vault/` (`VaultLocation.defaultRoot`, overridable for tests or custom vaults).
 - `notes/` and `manifest` are created when a vault is opened and they are missing. A new `manifest` holds only its header line.
 - `tree.tw` exists only after the first node is created. A missing `tree.tw` means an empty tree.
-- Files are written atomically: the Rust crate writes `<file name>.tmp` in the same folder, then renames it over the target. The temporary name is not part of the format; readers ignore any file they do not expect.
+- Files are written atomically (write to a temporary file in the same folder, then rename over the target). Temporary names are not part of the format; readers ignore any file they do not expect.
 - Nothing else is stored in the vault folder. The key is never in it.
 
 ## 2. Shared conventions
@@ -30,21 +28,20 @@ $XDG_DATA_HOME/ai.tinkerway.app/                  # Linux (default ~/.local/shar
 | Note id, node id | 16 random bytes written as 32 lowercase hex characters. On read: surrounding whitespace is trimmed, exactly 32 ASCII hex digits are required (either case), and the id is lowercased. Anything else is an invalid id. |
 | Timestamps | Unix time in whole seconds, unsigned 64-bit. |
 | Decimal numbers in text | ASCII digits, optional leading `+`, no sign otherwise, must fit the type (u32, u64 or usize). Writers write plain digits. |
-| Whitespace | The Unicode `White_Space` property (Rust `char::is_whitespace`), not just ASCII. "Split on whitespace" drops empty pieces. |
+| Whitespace | The Unicode `White_Space` property, not just ASCII. "Split on whitespace" drops empty pieces. |
 | Text | UTF-8, validated strictly. Invalid UTF-8 fails. A byte order mark is kept as text, not stripped. |
 | Byte order | Big-endian for every binary integer. |
 
 ## 3. The key
 
 - One 32-byte AES-256 key encrypts every `.tw` file in the vault.
-- It is created at random (from the OS random source) the first time the vault is unlocked and no key exists.
-- **macOS:** a generic password in the user's login keychain (the file-based keychain, not the data protection keychain), written through the Rust `keyring` crate:
+- It is created at random (from the OS random source) the first time a fresh vault is unlocked and no key exists. If vault files already exist on disk and no key is found in Keychain, opening fails and never overwrites the existing vault with a new key.
+- **macOS:** a generic password in the user's login keychain (the file-based keychain, not the data protection keychain), accessed via Apple's Security framework (`SecItemCopyMatching` / `SecItemAdd`):
   - service: `ai.tinkerway.app`
   - account: `vault-master-key`
   - value: the key as 64 lowercase hex characters, UTF-8, no newline.
   - Readers accept surrounding whitespace and upper-case hex. Anything that does not decode to exactly 32 bytes is an error.
-- **Linux:** the same service and account in the Secret Service or kernel keyutils, through the same crate. If that fails, the key is kept in the file `<XDG data dir>/ai.tinkerway.app/master-key` (mode `0600`, folder `0700`) holding the 64 hex characters with no newline. This fallback is for development and cloud VMs only.
-- Because the macOS item was created by the Rust/Tauri binary, macOS may ask the user to allow another app (such as a Swift build) to read it.
+- If a vault's Keychain item was originally created by an earlier build, macOS may prompt once to allow the new binary to read it.
 
 ## 4. The `.tw` envelope
 
@@ -59,7 +56,7 @@ Every `notes/<id>.tw` and `tree.tw` is one envelope:
 
 - Cipher: AES-256-GCM with a 96-bit nonce and a 128-bit tag. **No associated data.**
 - A new random nonce is drawn for every seal. Sealing the same payload twice gives different files.
-- The envelope is exactly `TW01` followed by what CryptoKit calls the "combined" form (`nonce | ciphertext | tag`), and what the Rust `aes-gcm` crate returns from `encrypt` after the nonce.
+- The envelope is exactly `TW01` followed by CryptoKit's "combined" form (`nonce | ciphertext | tag`).
 - Opening:
   1. Shorter than 32 bytes (4 + 12 + 16), or the first 4 bytes are not `TW01`: invalid envelope.
   2. Otherwise decrypt and check the tag with the vault key. A wrong key, or any changed byte after the magic, fails authentication.
@@ -86,7 +83,7 @@ fcf4f222f2c6da2aa59d2e683303818b 1797669968
 
 Writing: exactly the shape above. Header fields are separated by one space; each entry is `<id> <captured_at>` followed by `\n`. The file ends with `\n`. Capturing a note appends one entry and rewrites the whole file atomically. Entries are never removed or reordered.
 
-Reading (as the Rust crate does it):
+Reading:
 
 1. The whole file must be valid UTF-8, or opening fails.
 2. Split into lines (on `\n`, dropping one trailing `\r` per line). Skip lines that are empty or only whitespace.
@@ -148,24 +145,25 @@ Inside the envelope is the tree payload, TWTREE v1. It is UTF-8 text with length
 TWTREE 1\n
 R[ <root id>]...\n
 then, for each node, sorted by node id (ascending, byte order):
-N <id> <created_at> <source note id> <parent id or -> <child count>[ <child id>]...\n
+N <id> <created_at> <source note id or -> <parent id or -> <child count>[ <child id>]...\n
 <title length in bytes>\n
 <title bytes>\n
 ```
 
 - `R` is followed by the root node ids in display order, each preceded by one space. With no roots the line is just `R`.
+- `<source note id or ->` is a 32-character note id for a capture-derived node, or `-` for a node created directly in the outline without a source capture (Step 2 extension; fully backward-compatible with all earlier v1 vaults).
 - `<parent id or ->` is `-` for a root node.
 - `<child count>` is the number of child ids that follow on the same line, in display order.
 - `<title length in bytes>` is the UTF-8 byte length of the title, in decimal.
 - The title bytes are followed by one `\n`, including after the last node.
 - An empty tree is exactly `TWTREE 1\nR\n` (11 bytes).
 
-Example: one root with one child whose title has a new line (`<A>`, `<B>`, `<n1>`, `<n2>` stand for 32-character ids, with `<A>` sorting before `<B>`):
+Example: one direct project root with one capture-derived child whose title has a new line (`<A>`, `<B>`, `<n2>` stand for 32-character ids, with `<A>` sorting before `<B>`):
 
 ```text
 TWTREE 1
 R <A>
-N <A> 1797669968 <n1> - 1 <B>
+N <A> 1797669968 - - 1 <B>
 9
 Groceries
 N <B> 1797669968 <n2> <A> 0
@@ -184,7 +182,7 @@ The second title is `Two-line title\nsecond line of the title`: 14 + 1 + 24 = 39
 4. Roots line, split on whitespace: first token `R`, then zero or more node ids, each of which must be valid.
 5. While bytes remain:
    1. Read a line. If it is empty or only whitespace, skip it.
-   2. Split on whitespace. Tokens: `N`, id, `created_at` (u64), source note id, parent (`-` or an id), child count, then exactly that many child ids. Too few or any extra token fails.
+   2. Split on whitespace. Tokens: `N`, id, `created_at` (u64), source note id (`-` or a valid note id), parent (`-` or a valid node id), child count, then exactly that many child ids. Too few or any extra token fails.
    3. Read the next line, trim it, parse it as the title byte length.
    4. Fail if that many bytes do not remain. Take exactly that many bytes as the title.
    5. If bytes remain, the next byte must be `\n`; skip it.
@@ -196,7 +194,7 @@ The second title is `Two-line title\nsecond line of the title`: 14 + 1 + 24 = 39
    - a listed child that does not exist, or whose parent is not this node.
 7. Cycles are not checked when the file is read. Listing the tree walks from the roots and fails on a cycle or a missing node.
 
-The Rust reader panics if a title length ends inside a multi-byte character; the Swift reader reports a corrupt tree.
+A title length that ends inside a multi-byte UTF-8 character is reported as a corrupt tree.
 
 ### Writing
 
@@ -208,24 +206,25 @@ If `tree.tw` exists, it is opened while opening the vault. A wrong key, a change
 
 ## 8. Operations
 
-How the Rust crate changes files. None of these rewrite or move a note file.
+How `TinkerwayVault` changes files. None of these rewrite or move a note file.
 
 | Operation | Files written |
 | --- | --- |
 | Capture | new `notes/<id>.tw`, then `manifest` |
 | Convert a capture | `tree.tw`: a new root node, appended to the end of the root list. Converting a capture that already has a node returns that node and writes nothing. |
+| Create node directly | `tree.tw`: a new node with `source note id` set to `-`, appended to the end of `parent`'s children (or the root list when `parent` is nil). Touches neither `notes/` nor `manifest`. |
 | Add under a node | new `notes/<id>.tw`, `manifest`, then `tree.tw`: a new node appended to the end of the parent's children. Fails before capturing if the parent does not exist. |
 | Reparent | `tree.tw`: the node is removed from its old parent (or the root list) and appended to the end of the new parent's children (or the root list). Moving a node under itself or under its own descendant is refused. Moving it to the parent it already has changes nothing in the tree. |
 
-A new node gets a new random id, `created_at` from the clock, the title from the processor, no children, and `source note id` set to the capture. One capture has at most one node.
+A new node gets a new random id, `created_at` from the clock, a title, no children, and either `source note id` set to its capture or `-` when created directly. One capture has at most one node; any number of direct nodes may have `-`.
 
 ### The stream
 
-The stream is every manifest entry, read and sorted oldest first by `captured_at`, ties kept in manifest order. A capture is **organized** if some node has it as its source note, and **queued** otherwise. A note that cannot be read (missing file, wrong key, changed byte) is still listed: the Rust crate shows it with empty text and the manifest's `captured_at`.
+The stream is every manifest entry, read and sorted oldest first by `captured_at`, ties kept in manifest order. A capture is **organized** if some node has it as its source note, and **queued** otherwise. A note that cannot be read (missing file, wrong key, changed byte) is still listed with empty text, `isReadable = false`, and the manifest's `captured_at`.
 
 ### Title rules of the default processor
 
-Convert stores a title on the new node; the capture keeps its words. The format does not depend on these rules, but both implementations follow them exactly (`DefaultNoteProcessor` in `processor.rs`):
+Convert stores a title on the new node; the capture keeps its words (`DefaultNoteProcessor` in `Processor.swift`):
 
 1. Split the text into lines (on `\n`, dropping one trailing `\r`), trim each, and take the first non-empty one (or the empty string).
 2. Split it on whitespace and join with single spaces.

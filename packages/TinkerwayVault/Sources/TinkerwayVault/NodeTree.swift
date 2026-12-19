@@ -1,12 +1,12 @@
 import Foundation
 
-/// The tree of derived nodes, stored encrypted in the single `tree.tw` file.
+/// The outline tree of nodes, stored encrypted in the single `tree.tw` file.
 ///
 /// Plaintext (TWTREE v1), UTF-8:
 ///
 ///     TWTREE 1\n
 ///     R <root id> <root id> ...\n
-///     N <id> <created_at> <source note id> <parent id or -> <child count> <child id> ...\n
+///     N <id> <created_at> <source note id or -> <parent id or -> <child count> <child id> ...\n
 ///     <title byte length>\n
 ///     <title bytes>\n
 ///     (one N block per node, sorted by id)
@@ -56,8 +56,10 @@ package struct NodeTree: Equatable {
     /// Append `node` as the last root, or as the last child of its parent.
     mutating func insert(_ node: Node) throws {
         guard nodes[node.id] == nil else { throw VaultError.corruptTree("duplicate node id") }
-        guard self.node(forSource: node.sourceNoteID) == nil else {
-            throw VaultError.corruptTree("source note already has a node")
+        if let sourceNoteID = node.sourceNoteID {
+            guard self.node(forSource: sourceNoteID) == nil else {
+                throw VaultError.corruptTree("source note already has a node")
+            }
         }
         if let parentID = node.parentID {
             guard let parent = nodes[parentID] else { throw VaultError.nodeNotFound }
@@ -119,7 +121,8 @@ package struct NodeTree: Equatable {
         out.append(contentsOf: Array((roots + "\n").utf8))
         for id in nodes.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
             let node = nodes[id]!
-            var line = "N \(node.id.rawValue) \(node.createdAt) \(node.sourceNoteID.rawValue) "
+            let source = node.sourceNoteID?.rawValue ?? "-"
+            var line = "N \(node.id.rawValue) \(node.createdAt) \(source) "
             line += node.parentID?.rawValue ?? "-"
             line += " \(node.childIDs.count)"
             for child in node.childIDs { line += " " + child.rawValue }
@@ -172,7 +175,7 @@ package struct NodeTree: Equatable {
                 throw VaultError.corruptTree("bad created_at")
             }
             guard let sourceText = cols.next() else { throw VaultError.corruptTree("node missing source") }
-            let source = try NoteID(parsing: sourceText)
+            let source: NoteID? = sourceText == "-" ? nil : try NoteID(parsing: sourceText)
             guard let parentText = cols.next() else { throw VaultError.corruptTree("node missing parent") }
             let parentID = parentText == "-" ? nil : try NodeID(parsing: parentText)
             guard let countText = cols.next() else { throw VaultError.corruptTree("node missing child count") }

@@ -75,6 +75,8 @@ final class BrokenFileTests: XCTestCase {
              .corruptTree("title overruns tree")),
             ("TWTREE 1\nR\nN \(String(repeating: "a", count: 32)) 1 \(String(repeating: "b", count: 32)) - 0\n2\nhi\n",
              .corruptTree("orphan root node")),
+            ("TWTREE 1\nR \(String(repeating: "a", count: 32))\nN \(String(repeating: "a", count: 32)) 1 not-a-note-id - 0\n2\nhi\n",
+             .invalidNoteID),
         ]
         for (text, error) in cases {
             assertThrows(error) { try NodeTree.parse(Data(text.utf8)) }

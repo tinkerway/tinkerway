@@ -33,9 +33,9 @@ final class FixtureTests: XCTestCase {
                 XCTAssertEqual(tn.parentID?.rawValue, want.parentId)
                 XCTAssertEqual(tn.node.childIDs.map(\.rawValue), want.childIds)
                 XCTAssertEqual(tn.children.map(\.id.rawValue), want.childIds)
-                XCTAssertEqual(tn.sourceNoteID.rawValue, want.sourceNoteId)
+                XCTAssertEqual(tn.sourceNoteID?.rawValue, want.sourceNoteId)
                 XCTAssertEqual(tn.node.createdAt, want.createdAt)
-                let source = try vault.source(of: tn.id)
+                let source = try XCTUnwrap(try vault.source(of: tn.id))
                 XCTAssertEqual(source.id.rawValue, want.sourceNoteId)
                 XCTAssertEqual(try vault.node(tn.id), tn.node)
             }
@@ -127,7 +127,7 @@ final class FixtureTests: XCTestCase {
         let top = try XCTUnwrap(forest.first)
         XCTAssertEqual(top.children.last?.id, converted)
         XCTAssertEqual(top.children.last?.children.map(\.id), [child])
-        XCTAssertEqual(try reopened.source(of: child).rawText, "written by Swift")
+        XCTAssertEqual(try reopened.source(of: child)?.rawText, "written by Swift")
         XCTAssertEqual(reopened.stream().count, expected.stream.count + 1)
     }
 

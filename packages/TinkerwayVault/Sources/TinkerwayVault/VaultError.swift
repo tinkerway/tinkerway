@@ -11,6 +11,7 @@ public enum VaultError: Error, Equatable, Sendable {
     case noteNotFound
     case nodeNotFound
     case emptyBody
+    case emptyTitle
     case cycle
     case process(String)
 }
@@ -38,6 +39,7 @@ extension VaultError: CustomStringConvertible {
         case .noteNotFound: return "note not found"
         case .nodeNotFound: return "node not found"
         case .emptyBody: return "note body is empty"
+        case .emptyTitle: return "node title is empty"
         case .cycle: return "reparent would create a cycle"
         case .process(let msg): return "process failed: \(msg)"
         }

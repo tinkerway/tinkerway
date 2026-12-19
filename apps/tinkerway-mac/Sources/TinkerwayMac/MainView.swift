@@ -687,9 +687,9 @@ private struct DetailPaneView: View {
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
-                            } else if detail.nodeID == nil {
+                            } else if detail.nodeID == nil, let noteID = detail.noteID {
                                 Button("Convert to node") {
-                                    if let newID = model.convert(noteID: detail.noteID) {
+                                    if let newID = model.convert(noteID: noteID) {
                                         model.openNodeDetail(nodeID: newID)
                                     }
                                 }
@@ -701,33 +701,39 @@ private struct DetailPaneView: View {
 
                         Divider().overlay(Theme.horizon)
 
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("ORIGINAL CAPTURE")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .tracking(0.6)
-                                .foregroundStyle(Theme.muted)
+                        if detail.noteID != nil {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("ORIGINAL CAPTURE")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .tracking(0.6)
+                                    .foregroundStyle(Theme.muted)
 
-                            if detail.isReadable {
-                                Text(detail.rawText)
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(Theme.ink)
-                                    .lineSpacing(4)
-                                    .textSelection(.enabled)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(14)
-                                    .background(
-                                        Theme.cardSurface,
-                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .stroke(Theme.horizon.opacity(0.65), lineWidth: 1)
-                                    )
-                            } else {
-                                Text("This capture could not be decrypted or read.")
-                                    .font(.callout)
-                                    .foregroundStyle(.orange)
+                                if detail.isReadable {
+                                    Text(detail.rawText)
+                                        .font(.system(size: 14))
+                                        .foregroundStyle(Theme.ink)
+                                        .lineSpacing(4)
+                                        .textSelection(.enabled)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(14)
+                                        .background(
+                                            Theme.cardSurface,
+                                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .stroke(Theme.horizon.opacity(0.65), lineWidth: 1)
+                                        )
+                                } else {
+                                    Text("This capture could not be decrypted or read.")
+                                        .font(.callout)
+                                        .foregroundStyle(.orange)
+                                }
                             }
+                        } else {
+                            Text("Created directly in the outline (no source capture).")
+                                .font(.callout)
+                                .foregroundStyle(Theme.muted)
                         }
                     }
                     .padding(20)

@@ -14,7 +14,7 @@ Native SwiftUI macOS 14+ app under [`apps/tinkerway-mac`](apps/tinkerway-mac/) b
 swift run --package-path apps/tinkerway-mac
 ```
 
-The Rust vault crate ([`crates/tinkerway-vault`](crates/tinkerway-vault/)) and Tauri shell ([`apps/tinkerway-tauri`](apps/tinkerway-tauri/)) stay in the repo as the format v1 reference (`cargo run -p tinkerway-tauri`; use `MBX_DISABLE=1` if Tauri ACL files go missing under mbx). Run notes: [`apps/tinkerway-mac/README.md`](apps/tinkerway-mac/README.md) and [`apps/tinkerway-tauri/README.md`](apps/tinkerway-tauri/README.md).
+Run notes: [`apps/tinkerway-mac/README.md`](apps/tinkerway-mac/README.md). Vault package: [`packages/TinkerwayVault/README.md`](packages/TinkerwayVault/README.md).
 
 ## Housekeeping
 

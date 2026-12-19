@@ -15,22 +15,23 @@ The first goal is a version Rinas uses and enjoys every day. Other people come a
 - **Nothing readable reaches Tinkerway.** Notes are encrypted on the device. Any server or cloud only ever holds encrypted data.
 - **Captures are immutable.** A capture is sealed once saved. Nodes are the organized layer on top (title, place in the tree, links).
 - **One Swift core.** A Swift package, `TinkerwayVault`, owns the vault format, encryption, notes and the tree, using CryptoKit. Keep that format and tree logic free of SwiftUI, iCloud and Keychain calls; key storage and file sync sit in a thin Apple layer beside it. Apps are thin shells over the package. The key never reaches UI code.
-- **The format spec is the product.** `docs/vault-format.md` describes every file byte by byte, and a folder of test vectors (fixed inputs, exact expected bytes, and broken files that must fail) defines what correct means. Change the spec and vectors first, then the code. Any later core for Windows or Android, in Swift or Rust, must pass the same vectors.
-- **The Rust crate and Tauri app are reference.** `crates/tinkerway-vault` and `apps/tinkerway-tauri` stay in the repo as the reference for format v1 until the Mac app replaces them. Removing them needs Rinas's yes.
-- **Native Apple apps first.** SwiftUI on Mac, then iPhone. Other platforms come later.
+- **The format spec is the product.** `docs/vault-format.md` describes every file byte by byte, and a folder of test vectors (fixed inputs, exact expected bytes, and broken files that must fail) defines what correct means. Change the spec and vectors first, then the code. Any later core for Windows or Android must pass the same vectors.
+- **Native Mac app first.** SwiftUI on macOS 14+ (`apps/tinkerway-mac`) is the whole product for now. iPhone and other platforms come later.
 - **Small, demoable slices.** Build in small slices Rinas can run and test before shipping to `main` (no formal PR ceremony required).
 - **New dependencies need Rinas's yes.** Apple frameworks only by default. Ask before adding anything else.
 - **License:** Rinas chose Apache-2.0 on 19 Dec, plus a trademark on the name, with paid parts such as a sync relay kept closed. The repo is still under O'Saasy until a lawyer checks the switch. Don't change LICENSE without Rinas.
 
 ## Already shipped
 
-| Date | What | PR |
+| Date | What | PR / Commit |
 | --- | --- | --- |
-| 11 Dec 2026 | Read every capture in the Stream, then jump to its node | #6 |
-| 11 Dec 2026 | Capture a thought, nest it, read the original | #4 |
-| Before 11 Dec | Capture a thought, then read it back (encrypted vault, Keychain key) | #1 |
+| 19 Dec 2026 | Native SwiftUI macOS 14+ app (`apps/tinkerway-mac`) with `⌘⇧N` quick capture | `25a4819` |
+| 19 Dec 2026 | Swift vault core (`packages/TinkerwayVault`), format v1 spec (`docs/vault-format.md`), frozen v1 fixtures (`fixtures/vault-v1/`) | #7 |
+| 11 Dec 2026 | Read every capture in the Stream, then jump to its node (retired Tauri v1) | #6 |
+| 11 Dec 2026 | Capture a thought, nest it, read the original (retired Tauri v1) | #4 |
+| Before 11 Dec | Capture a thought, then read it back: encrypted vault, Keychain key (retired Tauri v1) | #1 |
 
-Today's app is the Tauri desktop app on the Rust vault: capture, Stream (Queued and Organized), Convert (title cleanup), Tree (add under, indent, outdent) and the original text. It has no rename, delete, links, search, export, backup or quick capture.
+Today's app is the native SwiftUI Mac app (`apps/tinkerway-mac`) on `packages/TinkerwayVault`: capture, global quick capture (`⌘⇧N`), Stream (Queued and Organized), Convert (title cleanup), Tree (add under, indent, outdent), and the original text. It has no rename, delete, links, search, export, backup, or local MCP gatekeeper yet.
 
 ## Build order
 
@@ -39,24 +40,25 @@ Status values: Not started, In progress, In review, Done. Amp updates the Status
 ### Step 1: Mac app on your vault
 
 - **Goal:** a native SwiftUI Mac app Rinas can capture into every day, on a Swift core that opens the existing vault.
-- **In scope:** `docs/vault-format.md` describing format v1 as it is today (envelope, note payload, tree, manifest, Keychain entry), with a section on its known gaps; test vectors made by the Rust crate with a fixed test key (never a real key); the `TinkerwayVault` Swift package that reads and writes v1 byte for byte and passes those vectors, taking the vault folder as a parameter so step 4 can point it at iCloud; the Mac app at `apps/tinkerway-mac` that opens the existing vault with the same Keychain entry; capture (Enter sends, Shift+Enter new line); Stream with Convert and the original text; Tree with collapse, add under, indent and outdent; a read-only detail view with title and captured text; quick capture from a global shortcut and a menu bar icon, without needing the Accessibility permission if possible; a small settings view for the shortcut.
-- **Out of scope:** rename, delete, links, search, sync, export, AI, agents, editing capture text, format v2 (step 4), changing the Keychain entry, removing the Rust crate or the Tauri app, notarized releases.
-- **Repo rules to update, with Rinas's yes in the PR:** `docs/architecture.md` (names Tauri as the shell and Rust crates as the home of domain logic), `docs/data-and-privacy.md` (lists approved Rust crates), CI (add a macOS job for the Swift tests), and `.gitleaks.toml` only if the test key trips it (ask first).
-- **Done when:** the app opens Rinas's existing vault with nothing lost; a thought captured from any app shows up in the Stream as Queued; Convert, add under, indent and outdent persist after relaunch; the Tauri app still reads what the Mac app wrote; the Swift tests pass the test vectors on macOS CI and `cargo test -p tinkerway-vault` still passes on Linux CI; the key never reaches UI code.
+- **In scope:** `docs/vault-format.md` describing format v1 (envelope, note payload, tree, manifest, Keychain entry), with a section on its known gaps; frozen v1 test vectors with a fixed test key (never a real key); the `TinkerwayVault` Swift package that reads and writes v1 byte for byte and passes those vectors, taking the vault folder as a parameter so step 4 can point it at iCloud; the Mac app at `apps/tinkerway-mac` that opens the existing vault with the same Keychain entry; capture (Enter sends, Shift+Enter new line); Stream with Convert and the original text; Tree with collapse, add under, indent and outdent; a read-only detail view with title and captured text; quick capture from a global shortcut and a menu bar icon, without needing the Accessibility permission if possible; a small settings view for the shortcut.
+- **Out of scope:** rename, delete, links, search, sync, export, AI, agents, editing capture text, format v2 (step 4), changing the Keychain entry, notarized releases.
+- **Done when:** the app opens Rinas's existing vault with nothing lost; a thought captured from any app shows up in the Stream as Queued; Convert, add under, indent and outdent persist after relaunch; the Swift tests pass the test vectors and app tests on macOS CI; the key never reaches UI code.
 - **Ask Rinas first:** the minimum macOS version and the default shortcut.
 - **Status:** In progress
 - **Notes:**
-  - 19 Dec: PR #7, format v1 spec (`docs/vault-format.md`), Rust-generated test fixtures (`fixtures/vault-v1/`), `TinkerwayVault` Swift package, and macOS CI. Added Keychain existing-vault guard and Swift-to-Rust interop test (`aa38ec2`). Rinas picked **macOS 14+** and **`⌘⇧N`** as default quick-capture shortcut; shipped `apps/tinkerway-mac` (`25a4819`). Waiting on Rinas to test against their real vault before marking Step 1 Done.
+  - 19 Dec: PR #7, format v1 spec (`docs/vault-format.md`), frozen test fixtures (`fixtures/vault-v1/`), `TinkerwayVault` Swift package, and macOS CI. Added Keychain existing-vault guard (`aa38ec2`). Rinas picked **macOS 14+** and **`⌘⇧N`** as default quick-capture shortcut; shipped `apps/tinkerway-mac` (`25a4819`).
+  - 19 Dec: Repo audit approved by Rinas — removed `apps/tinkerway-tauri/`, `crates/tinkerway-vault/`, Cargo workspace, `rust.yml`, and `RustInteropTests.swift`; preserved `icon-1024.png` under `apps/tinkerway-mac/Assets/`; extended `TWTREE 1` to allow `-` for optional `sourceNoteID` ahead of Step 2. Still waiting on Rinas to test `apps/tinkerway-mac` against their real vault before marking Step 1 Done.
 
 ### Step 2: Edit the tree and create project nodes
 
 - **Goal:** keep the tree tidy without leaving the app, and create project or area branches directly.
-- **In scope:** rename a node; delete a node; move a node to any parent with a picker; reorder siblings; create a node directly (for organizing projects and branches without needing a messy capture first); aim quick capture at a chosen node. Spec and vectors first, then the Swift package and its tests, then the Mac app.
+- **In scope:** rename a node; delete a node; move a node to any parent with a picker; reorder siblings; create a node directly (for organizing projects and branches without needing a messy capture first, backed by optional `sourceNoteID` in `TWTREE 1`); aim quick capture at a chosen node; shift default app landing and copy toward the project outline. Spec and vectors first, then the Swift package and its tests, then the Mac app.
 - **Out of scope:** editing the captured text (open decision below), undo history, bulk edits.
 - **Ask Rinas first:** what deleting a node does to its children (move them up, or delete the branch) and to its original capture (keep it in the Stream, or remove it).
 - **Done when:** create, rename, delete, move and reorder work in the Mac app, survive relaunch, and are covered by package tests.
 - **Status:** Not started
 - **Notes:**
+  - 19 Dec: `TWTREE 1` extended to allow `-` in the source note slot, with `Node.sourceNoteID` optional and `Vault.createNode(title:under:)` added so Step 2 can create direct project nodes without breaking existing v1 vaults.
 
 ### Step 3: Single-branch local MCP gatekeeper (two-week validation)
 
@@ -97,15 +99,6 @@ Status values: Not started, In progress, In review, Done. Amp updates the Status
 - **Status:** Not started
 - **Notes:**
 
-### Step 7: iPhone app
-
-- **Goal:** capture and browse on the phone.
-- **In scope:** a SwiftUI iPhone app on the same `TinkerwayVault` package; opens the vault through iCloud and iCloud Keychain from step 4; capture, Stream, Tree, the detail view and links.
-- **Out of scope:** iPad layouts beyond what comes free, App Store release, agents.
-- **Done when:** a thought captured on the iPhone shows up on the Mac, and the other way round, with nothing readable outside Rinas's devices.
-- **Status:** Not started
-- **Notes:**
-
 ## After a few weeks of daily use
 
 These wait until Rinas has used the core Mac loop and validated Step 3, so the details come from real use.
@@ -117,7 +110,8 @@ These wait until Rinas has used the core Mac loop and validated Step 3, so the d
 
 ## Later
 
-- Windows and Android, with a second core ported against the spec and test vectors (Rust is the likely choice, with Swift on those platforms as the other option), plus a sync relay that stores only encrypted data.
+- iPhone app (SwiftUI on `TinkerwayVault`, reading the Step 4 iCloud vault; deferred while the native Mac app is the whole product).
+- Windows and Android, with a second core ported against the format v2 spec and test vectors, plus a sync relay that stores only encrypted data.
 - Importers for Google Drive and the Grok bot's docs.
 - Opt-in cloud agents.
 - Sharing a branch with another person.
@@ -128,14 +122,15 @@ These wait until Rinas has used the core Mac loop and validated Step 3, so the d
 - Before step 2: what deleting a node does to its children and its capture.
 - Before the license switch ships: lawyer check, and filing the trademark.
 - Before Windows or Android: the language of the second core, and who runs the relay (Tinkerway, the user, or both).
-- After Step 3 two-week test: confirm switching public copy to `"Own your context. Grant it by the branch."` or revert to simple capture positioning.
+- After Step 3 two-week test: confirm whether to keep `"Visualize your work across projects, tools, and AI agents."` or adjust public copy based on real daily use.
 
 ## Decisions made
 
 | Date | Decision |
 | --- | --- |
-| 19 Dec 2026 | Build order updated: Mac app, edit & direct project nodes, single-branch local MCP gatekeeper (two-week validation), format v2 + iCloud sync & backup, links, search, iPhone |
-| 19 Dec 2026 | Positioning: personal, local-first counterpart to Cloudflare OS's core idea in a WorkFlowy-style encrypted tree on Mac, where nodes hold private context, connect to live tool views (such as a project's database), and grant AI agents access branch by branch; public copy stays factual now (`"One encrypted tree for your thoughts, projects, and tools."`) until Step 3 validates `"Own your context. Grant it by the branch."` |
+| 19 Dec 2026 | Repo cleanup approved: removed `apps/tinkerway-tauri/`, `crates/tinkerway-vault/`, Cargo workspace, `rust.yml`, and `RustInteropTests.swift`; preserved `icon-1024.png` under `apps/tinkerway-mac/Assets/`; extended `TWTREE 1` to accept `-` for optional `sourceNoteID` in Step 2; moved iPhone app to `Later` |
+| 19 Dec 2026 | Build order updated: Mac app, edit & direct project nodes, single-branch local MCP gatekeeper (two-week validation), format v2 + iCloud sync & backup, links, search |
+| 19 Dec 2026 | Positioning: `"Visualize your work across projects, tools, and AI agents."` Personal, local-first counterpart to Cloudflare OS's core idea in a WorkFlowy-style encrypted outline on Mac, where nodes hold private context, connect to live tool views (such as a project's database), and grant AI agents access branch by branch |
 | 19 Dec 2026 | Revised `docs/data-and-privacy.md` outbound-only rule to permit explicit, deny-by-default, logged local MCP branch grants and per-node live tool views while keeping vault files encrypted on disk and the master key inside `TinkerwayVault` |
 | 19 Dec 2026 | iCloud sync first, before any relay |
 | 19 Dec 2026 | Native SwiftUI Mac app replaces the Tauri shell |

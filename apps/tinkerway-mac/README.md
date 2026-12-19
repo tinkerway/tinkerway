@@ -10,7 +10,7 @@ swift run --package-path apps/tinkerway-mac
 
 Or open `apps/tinkerway-mac/Package.swift` in Xcode and press **⌘R**.
 
-By default, the app opens `~/Library/Application Support/ai.tinkerway.app/vault/` using the `ai.tinkerway.app` / `vault-master-key` macOS Keychain item shared with the Tauri reference app. On first launch, macOS may ask once to allow the new binary to read the Keychain item created by the Tauri app.
+By default, the app opens `~/Library/Application Support/ai.tinkerway.app/vault/` using the `ai.tinkerway.app` / `vault-master-key` macOS Keychain item. On first launch against a vault created by an earlier build, macOS may ask once to allow the new binary to read the Keychain item.
 
 To try the app against a separate vault directory without touching your personal vault:
 

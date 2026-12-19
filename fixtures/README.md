@@ -1,6 +1,6 @@
 # Test vaults
 
-Format v1 vaults made by the Rust crate, for checking other readers (the Swift package) against it. Format: [`docs/vault-format.md`](../docs/vault-format.md).
+Frozen format v1 test vaults for checking [`packages/TinkerwayVault`](../packages/TinkerwayVault/) against the byte-level spec in [`docs/vault-format.md`](../docs/vault-format.md). These fixtures were originally produced by the retired v1 Rust reference crate and now stay committed as static regression vectors.
 
 **Test keys only.** `vault-v1/test-key.hex` is the bytes `00 01 … 1f`, and `vault-v1/wrong-test-key.hex` is `20 21 … 3f`. They are public, protect nothing here, and must never be used for a real vault. No real key or real note is in this folder.
 
@@ -14,17 +14,14 @@ Format v1 vaults made by the Rust crate, for checking other readers (the Swift p
 | `vault-v1/broken/tampered-tree` | One byte of `tree.tw` ciphertext changed | No |
 | `vault-v1/broken/wrong-key` | Everything sealed with `wrong-test-key.hex` | No (opens with the wrong test key) |
 
-Each good vault has an `expected.json`: the stream (oldest first) and every node (depth first, in child order), as listed by the Rust crate. `vault-v1/titles.json` holds title cases computed by the Rust `DefaultNoteProcessor` and `title_from_body`.
+Each good vault has an `expected.json`: the stream (oldest first) and every node (depth first, in child order). `vault-v1/titles.json` holds title cases for `DefaultNoteProcessor` and `titleFromBody`.
 
 Tests copy a vault to a temporary folder before opening it, because opening may create `notes/`.
 
-## Regenerate
-
-Every run picks new ids, nonces and times, so every file changes. Commit the whole folder together.
+Run the Swift test suite against these fixtures on macOS:
 
 ```bash
-rm -rf fixtures/vault-v1
-cargo run -p tinkerway-vault --example make_fixtures -- fixtures/vault-v1
+swift test --package-path packages/TinkerwayVault
 ```
 
-Then run `cargo test -p tinkerway-vault` and `swift test --package-path packages/TinkerwayVault`.
+Format v1 fixtures are frozen. When format v2 lands in Step 4, Swift will generate new v2 vectors alongside these.

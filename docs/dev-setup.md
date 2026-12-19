@@ -15,13 +15,19 @@ hk install --mise   # wires pre-commit via mise
 mise run secrets-scan
 ```
 
+On macOS (Xcode / Swift 5.9+, macOS 14+):
+
+```bash
+swift test --package-path packages/TinkerwayVault
+swift test --package-path apps/tinkerway-mac
+swift run --package-path apps/tinkerway-mac
+```
+
 ## CI
 
 [`.github/workflows/secrets.yml`](../.github/workflows/secrets.yml) runs betterleaks on push to `main`, every PR, and daily.
 
-[`.github/workflows/rust.yml`](../.github/workflows/rust.yml) installs the mise toolchain, restores Cargo outputs with [`Swatinem/rust-cache`](https://github.com/Swatinem/rust-cache) (same action jdx/mise uses on GitHub-hosted runners), then runs vault tests and a Tauri `cargo check`.
-
-[`.github/workflows/swift.yml`](../.github/workflows/swift.yml) runs `swift test` for [`packages/TinkerwayVault`](../packages/TinkerwayVault/) on a macOS runner (CryptoKit and the Security framework are Apple-only), after checking that the core module imports no UI, Keychain or iCloud framework.
+[`.github/workflows/swift.yml`](../.github/workflows/swift.yml) runs on a macOS runner (CryptoKit and the Security framework are Apple-only): checks that `TinkerwayVault` imports no UI, Keychain, or iCloud framework, runs `swift test` on `packages/TinkerwayVault`, checks that `apps/tinkerway-mac` imports no `CryptoKit` or `VaultKey`, and runs `swift build` and `swift test` on `apps/tinkerway-mac`.
 
 ## Cursor agents
 

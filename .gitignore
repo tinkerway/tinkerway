@@ -1,8 +1,5 @@
 .DS_Store
 
-# Rust
-target/
-
 # Xcode / Swift
 .build/
 DerivedData/
@@ -41,13 +38,6 @@ hk.local.pkl
 
 # Personal workshop data (app content, not source)
 .workspace-data/
-.tinkerway-workspace/
-
-# Rust editor backups
-**/*.rs.bk
-
-# Tauri generated schemas (local build)
-apps/tinkerway-tauri/gen/
 
 # Amp orb portals
 .amp/portals/*

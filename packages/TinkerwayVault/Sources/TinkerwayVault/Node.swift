@@ -1,16 +1,18 @@
-/// A derived view of one capture, placed in the tree. Structure lives only in
-/// `tree.tw`; the capture's own file is never touched.
+/// A node in the tree. Structure lives only in `tree.tw`; a node can be
+/// derived from an immutable capture (`sourceNoteID != nil`) or created
+/// directly for a project or area (`sourceNoteID == nil`).
 public struct Node: Equatable, Sendable {
     public let id: NodeID
-    /// Produced by the processor. May contain new lines.
+    /// May contain new lines.
     public let title: String
     public let parentID: NodeID?
     public let childIDs: [NodeID]
-    public let sourceNoteID: NoteID
+    /// Nil for nodes created directly without a source capture.
+    public let sourceNoteID: NoteID?
     /// Unix seconds.
     public let createdAt: UInt64
 
-    init(id: NodeID, title: String, parentID: NodeID?, childIDs: [NodeID], sourceNoteID: NoteID, createdAt: UInt64) {
+    init(id: NodeID, title: String, parentID: NodeID?, childIDs: [NodeID], sourceNoteID: NoteID?, createdAt: UInt64) {
         self.id = id
         self.title = title
         self.parentID = parentID
@@ -28,5 +30,5 @@ public struct TreeNode: Equatable, Sendable {
     public var id: NodeID { node.id }
     public var title: String { node.title }
     public var parentID: NodeID? { node.parentID }
-    public var sourceNoteID: NoteID { node.sourceNoteID }
+    public var sourceNoteID: NoteID? { node.sourceNoteID }
 }

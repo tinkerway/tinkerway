@@ -39,12 +39,49 @@ private final class FakeVault: VaultBacking {
         return rootIDs.map(build)
     }
 
-    func source(of nodeID: NodeID) throws -> Note {
-        guard let node = nodesByID[nodeID],
-              let note = notes.first(where: { $0.id == node.sourceNoteID }) else {
+    func source(of nodeID: NodeID) throws -> Note? {
+        guard let node = nodesByID[nodeID] else {
             throw VaultError.nodeNotFound
         }
+        guard let sourceNoteID = node.sourceNoteID else {
+            return nil
+        }
+        guard let note = notes.first(where: { $0.id == sourceNoteID }) else {
+            throw VaultError.noteNotFound
+        }
         return note
+    }
+
+    @discardableResult
+    func createNode(title: String, under parentID: NodeID? = nil) throws -> NodeID {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw VaultError.emptyTitle }
+        if let parentID, nodesByID[parentID] == nil {
+            throw VaultError.nodeNotFound
+        }
+        nextTimestamp += 1
+        let node = Node(
+            id: .generate(),
+            title: trimmed,
+            parentID: parentID,
+            childIDs: [],
+            sourceNoteID: nil,
+            createdAt: nextTimestamp
+        )
+        if let parentID, let parent = nodesByID[parentID] {
+            nodesByID[parentID] = Node(
+                id: parent.id,
+                title: parent.title,
+                parentID: parent.parentID,
+                childIDs: parent.childIDs + [node.id],
+                sourceNoteID: parent.sourceNoteID,
+                createdAt: parent.createdAt
+            )
+        } else {
+            rootIDs.append(node.id)
+        }
+        nodesByID[node.id] = node
+        return node.id
     }
 
     @discardableResult
@@ -277,5 +314,23 @@ final class VaultModelTests: XCTestCase {
         let reset = store.reset()
         XCTAssertEqual(reset, .defaultQuickCapture)
         XCTAssertEqual(store.load(), .defaultQuickCapture)
+    }
+
+    func testDirectNodeDetailHasNilNoteIDAndIsReadable() throws {
+        let vault = FakeVault()
+        let projectID = try vault.createNode(title: "Tinkerway", under: nil)
+        let model = makeModel(vault: vault)
+
+        XCTAssertEqual(model.visibleTreeRows.count, 1)
+        XCTAssertNil(model.visibleTreeRows[0].sourceNoteID)
+
+        model.openNodeDetail(nodeID: projectID)
+        let detail = try XCTUnwrap(model.selectedDetail)
+        XCTAssertEqual(detail.heading, "Tinkerway")
+        XCTAssertEqual(detail.subtitle, "Outline node")
+        XCTAssertNil(detail.noteID)
+        XCTAssertEqual(detail.nodeID, projectID)
+        XCTAssertTrue(detail.isReadable)
+        XCTAssertEqual(detail.rawText, "")
     }
 }

@@ -86,7 +86,7 @@ final class VaultTests: XCTestCase {
         let left = try vault.convert(vault.capture("Left"))
         let right = try vault.convert(vault.capture("Right"))
         let child = try vault.addUnder(left, rawText: "move me")
-        let sourceBefore = try vault.source(of: child)
+        let sourceBefore = try XCTUnwrap(try vault.source(of: child))
 
         try vault.reparent(child, to: right)
         var forest = try vault.forest()
@@ -221,5 +221,67 @@ final class VaultTests: XCTestCase {
         let root = try Fixtures.copy("empty-tree")
         XCTAssertNoThrow(try Vault(root: root, key: Fixtures.key()))
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("notes").path))
+    }
+
+    func testCreateDirectNodesRoundTripWithDashInTWTREE1() throws {
+        let key = VaultKey.generate()
+        let (vault, root) = try newVault(key: key)
+
+        let projectA = try vault.createNode(title: "  Project Alpha  ")
+        let projectB = try vault.createNode(title: "Project Beta")
+        let subArea = try vault.createNode(title: "Milestone 1\nQ1", under: projectA)
+        let capturedChild = try vault.addUnder(subArea, rawText: "First captured task under Milestone 1")
+
+        // Direct nodes never touch notes/ or manifest; only addUnder created one note.
+        XCTAssertEqual(try noteFiles(in: root).count, 1)
+        XCTAssertEqual(vault.stream().count, 1)
+        XCTAssertNil(try vault.source(of: projectA))
+        XCTAssertNil(try vault.source(of: projectB))
+        XCTAssertNil(try vault.source(of: subArea))
+        XCTAssertEqual(try vault.source(of: capturedChild)?.rawText, "First captured task under Milestone 1")
+        let unknown = NodeID(String(repeating: "f", count: 32))!
+        assertThrows(.nodeNotFound) { _ = try vault.source(of: unknown) }
+
+        // Verify raw TWTREE 1 plaintext uses `-` for direct nodes and a NoteID for derived nodes.
+        let treePlaintext = try String(
+            decoding: Envelope.open(Data(contentsOf: root.appendingPathComponent("tree.tw")), key: key),
+            as: UTF8.self
+        )
+        let projectANode = try vault.node(projectA)
+        let subAreaNode = try vault.node(subArea)
+        XCTAssertTrue(
+            treePlaintext.contains("N \(projectA.rawValue) \(projectANode.createdAt) - - 1 \(subArea.rawValue)\n"),
+            treePlaintext
+        )
+        XCTAssertTrue(
+            treePlaintext.contains("N \(subArea.rawValue) \(subAreaNode.createdAt) - \(projectA.rawValue) 1 \(capturedChild.rawValue)\n"),
+            treePlaintext
+        )
+
+        // Reparent a direct node and verify everything round-trips across reopen.
+        try vault.reparent(subArea, to: projectB)
+        let reopened = try Vault(root: root, key: key)
+        let forest = try reopened.forest()
+        XCTAssertEqual(forest.map(\.id), [projectA, projectB])
+        XCTAssertEqual(forest[0].title, "Project Alpha")
+        XCTAssertNil(forest[0].sourceNoteID)
+        XCTAssertTrue(forest[0].children.isEmpty)
+        XCTAssertEqual(forest[1].children.map(\.id), [subArea])
+        XCTAssertEqual(forest[1].children[0].title, "Milestone 1\nQ1")
+        XCTAssertNil(forest[1].children[0].sourceNoteID)
+        XCTAssertEqual(forest[1].children[0].children.map(\.id), [capturedChild])
+        XCTAssertNotNil(forest[1].children[0].children[0].sourceNoteID)
+        XCTAssertNil(try reopened.source(of: subArea))
+        XCTAssertEqual(try reopened.source(of: capturedChild)?.rawText, "First captured task under Milestone 1")
+    }
+
+    func testCreateNodeRejectsEmptyTitleAndUnknownParent() throws {
+        let (vault, root) = try newVault()
+        assertThrows(.emptyTitle) { try vault.createNode(title: "") }
+        assertThrows(.emptyTitle) { try vault.createNode(title: "   \t\n\u{3000} ") }
+        let unknown = NodeID(String(repeating: "e", count: 32))!
+        assertThrows(.nodeNotFound) { try vault.createNode(title: "Orphan", under: unknown) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("tree.tw").path))
+        XCTAssertTrue(vault.stream().isEmpty)
     }
 }

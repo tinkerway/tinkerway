@@ -2,8 +2,7 @@ import Foundation
 import XCTest
 @testable import TinkerwayVault
 
-/// Repo-root `fixtures/vault-v1/`, made by the Rust crate
-/// (`crates/tinkerway-vault/examples/make_fixtures.rs`). Test keys only.
+/// Repo-root `fixtures/vault-v1/`: frozen format v1 test vaults. Test keys only.
 enum Fixtures {
     static let root: URL = {
         var url = URL(fileURLWithPath: #filePath)
