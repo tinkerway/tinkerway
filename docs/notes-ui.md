@@ -1,20 +1,19 @@
-# Mac workspace: outline, stream, and quick capture
+# Mac workspace: the outline
 
-Tinkerway's Mac app (`apps/tinkerway-mac`) opens on a nested **Outline** of projects and work, next to an immutable **Stream** of raw captures, plus a global **Quick Capture** panel (`⌥Space`) that works over any app without Accessibility permission.
+Tinkerway's Mac app (`apps/tinkerway-mac`) is one nested **Outline** of projects and work that you type into directly, like an outliner. There is no separate capture box, stream, or global capture shortcut.
 
 ## Workspace layout
 
-- **Split view:** The left pane holds the active layer (**Outline**, the default, or **Stream**) with the compose dock pinned at the bottom. The right pane shows the detail view for the selected node or capture.
-- **Quick Capture (`⌥Space` or menu bar icon):** Opens a floating panel over any app. Its destination menu files the thought into **Stream** as **Queued** or straight under a chosen node, and keeps that choice until changed (**Quick Capture Here** on a node sets it too; a bolt marks it in the outline). **Enter** saves; **Shift+Enter** inserts a newline; **Esc** dismisses. Customize the shortcut in **Settings (`⌘,`)**.
-- **Stream:** Chronological history of every capture, marked **Queued** or **Organized**. Click a queued row to inspect the original text or hit **Convert** to derive a root node. Click an organized row (or **Show in outline**) to jump straight to its node.
-- **Outline:** WorkFlowy-style nested outline with collapse/expand, **New project**, **Add under (`+`)**, **Indent (`→`)**, and **Outdent (`←`)**. Each node's **⋯** or right-click menu adds **Rename**, **New Node Inside**, **Move Up**/**Move Down** (also `⌥⌘↑`/`⌥⌘↓` on the selected node), **Move To** (a picker of every parent outside the node's own branch), and **Delete**. Deleting promotes the node's children into its place and returns its capture, if any, to Stream as Queued. Nodes can be derived from a capture or created directly as projects or areas (no source capture).
-- **Detail pane:** Displays the selected node's breadcrumb and title, **Rename**, **Move To** and **Delete**, plus its immutable **Original capture** when backed by a source note. Renaming changes only the node title, never the capture.
+- **Outline (the whole window):** Click any row and type to change its title. **Return** saves the row and opens a new one below it (its first child when its children show, else its next sibling). **Tab** and **Shift-Tab** indent and outdent; outdenting places the row right after its old parent. **↑**/**↓** move the cursor between rows (within a wrapped title first). **⌥⌘↑**/**⌥⌘↓** reorder siblings, **⌘↑**/**⌘↓** fold and unfold, **⌫** in an empty row removes it, and **Esc** stops editing. A new row is saved once it has text; leaving it empty discards it. **New project** (or an empty outline) opens a top-level row. A strip at the bottom of the window lists these keys.
+- **Row menu (⋯ or right-click):** **Move Up**/**Move Down**, **Move To** (a picker of every parent outside the node's own branch), **Share with Agents**/**Stop Sharing with Agents**, and **Delete**. Deleting promotes the node's children into its place.
+- **Original capture:** older vaults hold nodes made from captures. Such a node shows the capture's words under its title while it is selected, when they say more than the title. Renaming changes only the node title, never the capture. Captures that were never placed in the outline stay sealed in the vault but are no longer shown.
+- **Header:** the **Agents on/off** pill opens Agent Access (shared branch, access log, setup commands).
 
 ## One source of structure
 
 Structure and metadata (IDs, titles, parent/child order) must not be double-owned by freeform text and UI widgets unless an explicit validation path keeps them consistent.
 
 - `TinkerwayVault` owns IDs and ciphertext. Raw notes store verbatim text; titles and nesting live only in encrypted `tree.tw`.
-- Stream and Tree decrypt in memory after unlock, never from plaintext filenames on disk.
-- The Stream is append-only. Organizing a capture links a node; it never removes the capture from history.
+- Captures and the outline decrypt in memory after unlock, never from plaintext filenames on disk.
+- Captures are append-only. Organizing a capture links a node; it never rewrites or removes the capture. The app no longer creates captures; typing in the outline creates and renames nodes only.
 - Do not let the UI and a hand-edited export silently diverge on the same facts (Markdown export in Step 4 is a separate pipe).

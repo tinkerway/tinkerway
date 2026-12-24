@@ -1,12 +1,12 @@
 # Tinkerway roadmap
 
-Last updated: 19 Dec 2026. Owner: Rinas.
+Last updated: 24 Dec 2026. Owner: Rinas.
 
 This file is the shared plan for Tinkerway. Rinas plans with Claude (Claude Duet) and builds with Amp Code. Both read this file, and the repo is the source of truth.
 
 ## The idea
 
-Tinkerway is one private, encrypted node tree on your Mac for your thoughts, projects, and connected tools. Raw captures stay immutable in a stream and grow into a WorkFlowy-style tree you own. Each project node can connect to the tools behind it to show live views (such as a side project's database or live status) right inside the tree, and your Mac app acts as a deny-by-default Gatekeeper (local MCP server) so the AI agents you already use (Amp, Claude, Cursor) can read only the exact branch you grant, with a log.
+Tinkerway is one private, encrypted node tree on your Mac for your thoughts, projects, and connected tools. You type your projects and thoughts straight into a WorkFlowy-style tree you own. Each project node can connect to the tools behind it to show live views (such as a side project's database or live status) right inside the tree, and your Mac app acts as a deny-by-default Gatekeeper (local MCP server) so the AI agents you already use (Amp, Claude, Cursor) can read only the exact branch you grant, with a log.
 
 The first goal is a version Rinas uses and enjoys every day. Other people come after that, and money after that.
 
@@ -32,7 +32,7 @@ The first goal is a version Rinas uses and enjoys every day. Other people come a
 | 11 Dec 2026 | Capture a thought, nest it, read the original (retired Tauri v1) | #4 |
 | Before 11 Dec | Capture a thought, then read it back: encrypted vault, Keychain key (retired Tauri v1) | #1 |
 
-Today's app is the native SwiftUI Mac app (`apps/tinkerway-mac`) on `packages/TinkerwayVault`: it opens on the project Outline (create projects and nodes directly, add under, indent, outdent, rename, delete with children promoted, move to any parent, reorder siblings), with capture, global quick capture (`⌥Space`) aimed at Stream or a chosen node, Stream (Queued and Organized), Convert (title cleanup), and the original text. It also shares one branch with local AI agents through a read-only MCP gatekeeper (Step 3). It has no links, search, export, or backup yet.
+Today's app is the native SwiftUI Mac app (`apps/tinkerway-mac`) on `packages/TinkerwayVault`: the whole window is one outline you type into inline (Return for a new row, Tab and Shift-Tab to indent and outdent, arrows to move, titles edited in place, reorder, fold, move to any parent, delete with children promoted), and the original capture text under nodes made from older captures. Quick Capture and the Stream are gone. It also shares one branch with local AI agents through a read-only MCP gatekeeper (Step 3). It has no links, search, export, or backup yet.
 
 ## Build order
 
@@ -63,6 +63,8 @@ Status values: Not started, In progress, In review, Done. Amp updates the Status
   - 19 Dec: `TWTREE 1` extended to allow `-` in the source note slot, with `Node.sourceNoteID` optional and `Vault.createNode(title:under:)` added so Step 2 can create direct project nodes without breaking existing v1 vaults.
   - 19 Dec: Rinas settled delete behavior (promote children up, keep original capture in Stream) and confirmed captured text stays immutable. Can run in parallel with Step 3 (local MCP) and Step 4 (Mac packaging).
   - 19 Dec: Built. `TinkerwayVault` gained `moveNode(_:to:at:)`, `renameNode(_:to:)` and `deleteNode(_:)` with no change to the `TWTREE 1` layout (spec rows in `docs/vault-format.md` §8, tests on the `nested` fixture). The Mac app opens on the Outline with **New project**, a node menu (rename, new node inside, move up/down, move to, delete), `⌥⌘↑`/`⌥⌘↓` reordering, and a Quick Capture destination menu. Checked end to end on macOS 27 against a scratch vault, including relaunch. Waiting on Rinas to try it on his vault.
+  - 24 Dec: Rinas found the app hard to use (two tabs, a separate message box, click-then-type). Reworked it into a plain outliner: the Stream tab, the bottom compose box and the detail pane are gone, and the outline is the whole window. Click a row and type; Return adds a row, Tab/Shift-Tab indent and outdent, arrows move between rows, ⌥⌘↑/↓ reorder, ⌘↑/↓ fold, ⌫ removes an empty row. Typed rows are plain nodes, so existing captures stay immutable. Share with Agents moved to the row menu (⋯ or right-click). No vault or format change. Checked on a macOS 26 satellite against a scratch vault, including relaunch.
+  - 24 Dec: Rinas dropped `⌥Space` Quick Capture and said queued captures can go (prototype, no production data). Removed the Quick Capture panel, the global hotkey and its Settings, and the Carbon dependency. The app no longer creates captures; queued captures stay sealed in the vault but are no longer shown, and nodes from older captures still show their original words.
 
 ### Step 3: Single-branch local MCP gatekeeper (v0.1 · Track 1B)
 
@@ -165,6 +167,8 @@ These wait until Rinas has used the v0.1 Mac loop in daily work, so the details 
 
 | Date | Decision |
 | --- | --- |
+| 24 Dec 2026 | Drop `⌥Space` Quick Capture; queued captures are no longer shown (prototype, nothing to keep) |
+| 24 Dec 2026 | Drop the Stream tab and the separate message box; the outline is the whole app, and you type into nodes inline like an outliner (Rinas) |
 | 19 Dec 2026 | No format migration before v0.1: Step 5 adds node metadata fields straight to the tree format, Rinas's vault is recreated or converted once with a throwaway script, and `fixtures/vault-v1/` is regenerated. Formal migrations wait until testers have real data |
 | 19 Dec 2026 | Mac app targets macOS 15+ with `⌥Space` as the default quick-capture shortcut (replaces macOS 14+ / `⌘⇧N`) |
 | 19 Dec 2026 | Approved v0.1 plan: tag `v0.1` once the Mac app is shippable software delivering projects, tools, and AI agents (Steps 2–6). Steps 2 (projects/outline), 3 (local MCP), and 4 (Mac `.app`/DMG) run in parallel; Step 5 adds encrypted node metadata and first live tool views; Step 6 adds project overview and Markdown export. Promote children on delete (keeping original capture in Stream), keep captures immutable, and defer iCloud sync to post-v0.1 (Step 7). |

@@ -95,9 +95,9 @@ struct AgentAccessView: View {
                             .foregroundStyle(Theme.muted)
                     }
                     Spacer()
-                    Button("Show in Tree") {
+                    Button("Show in Outline") {
                         NSApplication.shared.activate(ignoringOtherApps: true)
-                        model.showInTree(nodeID: branch.id)
+                        model.reveal(nodeID: branch.id)
                     }
                     .controlSize(.small)
                     StopSharingButton(gatekeeper: gatekeeper)
@@ -115,7 +115,7 @@ struct AgentAccessView: View {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Theme.muted)
-                    Text("Nothing is shared, so agents are denied. Select a node in Tree and choose **Share with Agents**.")
+                    Text("Nothing is shared, so agents are denied. Right-click a node in the outline (or use its **⋯** menu) and choose **Share with Agents**.")
                         .font(.callout)
                         .foregroundStyle(Theme.slate)
                         .fixedSize(horizontal: false, vertical: true)
@@ -302,88 +302,6 @@ struct StopSharingButton: View {
 }
 
 // MARK: - Pieces placed in the main window
-
-/// Detail pane section: share this node's branch with agents, or stop.
-struct AgentShareSection: View {
-    let nodeID: NodeID
-    @Environment(AgentGatekeeper.self) private var gatekeeper
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("AI AGENTS")
-                .font(.system(size: 10.5, weight: .semibold))
-                .tracking(0.6)
-                .foregroundStyle(Theme.muted)
-
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: isShared ? "antenna.radiowaves.left.and.right" : "lock.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isShared ? Theme.accent : Theme.muted)
-                    .frame(width: 16)
-                Text(message)
-                    .font(.callout)
-                    .foregroundStyle(Theme.slate)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack(spacing: 8) {
-                if isShared {
-                    StopSharingButton(gatekeeper: gatekeeper)
-                } else {
-                    Button(gatekeeper.grantedBranch == nil ? "Share with Agents" : "Share This Instead") {
-                        gatekeeper.grant(nodeID)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.accent)
-                    .controlSize(.small)
-                }
-                Button("Agent Access…") {
-                    openWindow(id: AgentAccessView.windowID)
-                }
-                .buttonStyle(.borderless)
-                .font(.caption)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.cardSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(isShared ? Theme.accent.opacity(0.6) : Theme.horizon.opacity(0.65), lineWidth: 1)
-        )
-    }
-
-    private var isShared: Bool { gatekeeper.isShared(nodeID) }
-
-    private var message: String {
-        let sharedTitle = gatekeeper.grantedBranch.map { "“\($0.title.replacingOccurrences(of: "\n", with: " "))”" }
-        if gatekeeper.grantedNodeID == nodeID {
-            return "Shared with agents, read-only: this node and everything under it."
-        }
-        if isShared, let sharedTitle {
-            return "Agents can read this as part of the shared branch \(sharedTitle)."
-        }
-        if let sharedTitle {
-            return "Agents can't see this. You're sharing \(sharedTitle); only one branch is shared at a time."
-        }
-        return "Agents can't see this. Share it to let Amp, Claude, or Cursor read this node and everything under it, read-only."
-    }
-}
-
-/// Node context menu item: share this branch with agents, or stop.
-struct AgentShareMenuItem: View {
-    let nodeID: NodeID
-    @Environment(AgentGatekeeper.self) private var gatekeeper
-
-    var body: some View {
-        if gatekeeper.grantedNodeID == nodeID {
-            Button("Stop Sharing with Agents") { gatekeeper.revoke() }
-        } else {
-            Button("Share with Agents") { gatekeeper.grant(nodeID) }
-        }
-    }
-}
 
 /// Small marker on the shared node's row in the outline.
 struct AgentSharedBadge: View {

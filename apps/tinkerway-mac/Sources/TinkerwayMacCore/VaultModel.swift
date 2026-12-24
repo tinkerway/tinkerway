@@ -3,41 +3,27 @@ import Observation
 import TinkerwayVault
 import TinkerwayVaultKeychain
 
-/// Which layer is active in the main workspace.
-public enum WorkspaceLayer: String, CaseIterable, Identifiable, Sendable {
-    case tree
-    case stream
+/// A new, still empty outline row the user is typing into. It becomes a node
+/// once it has a title; leaving it empty discards it. Each draft has its own
+/// row ID so late edits from an earlier draft's text field are ignored.
+public struct OutlineDraft: Equatable, Sendable {
+    public let id: NodeID
+    public var parentID: NodeID?
+    /// Position among `parentID`'s children (or the roots).
+    public var index: Int
 
-    public var id: String { rawValue }
-    public var title: String {
-        switch self {
-        case .tree: return "Outline"
-        case .stream: return "Stream"
-        }
+    init(parentID: NodeID?, index: Int) {
+        self.id = NodeID(UUID().uuidString.replacingOccurrences(of: "-", with: ""))!
+        self.parentID = parentID
+        self.index = index
     }
 }
 
-/// What the read-only detail pane is currently showing.
-public enum DetailSelection: Equatable, Hashable, Sendable {
-    case note(NoteID)
-    case node(NodeID)
-}
-
-/// Read-only view data for the detail pane.
-public struct DetailContent: Equatable, Sendable {
-    public let heading: String
-    public let subtitle: String?
-    public let rawText: String
-    public let capturedAt: UInt64
-    public let isReadable: Bool
-    public let noteID: NoteID?
-    public let nodeID: NodeID?
-    public let breadcrumb: [String]
-}
-
-/// One flattened row of the Tree outline for SwiftUI rendering.
+/// One flattened row of the outline for SwiftUI rendering.
 public struct VisibleTreeRow: Identifiable, Equatable, Sendable {
     public let id: NodeID
+    /// True for the empty row being typed into (see `OutlineDraft`).
+    public let isDraft: Bool
     public let title: String
     public let depth: Int
     public let childCount: Int
@@ -56,7 +42,7 @@ public struct VisibleTreeRow: Identifiable, Equatable, Sendable {
     public var canMoveDown: Bool { siblingIndex < siblingCount - 1 }
 }
 
-/// A node offered in a picker (Move to, Quick Capture destination), in
+/// A node offered in a picker (Move to), in
 /// outline order with its depth for indentation.
 public struct NodeChoice: Identifiable, Equatable, Sendable {
     public let id: NodeID
@@ -71,27 +57,13 @@ public protocol VaultBacking: AnyObject {
     func stream() -> [StreamItem]
     func forest() throws -> [TreeNode]
     func source(of nodeID: NodeID) throws -> Note?
-    @discardableResult func capture(_ rawText: String) throws -> NoteID
-    @discardableResult func convert(_ noteID: NoteID) throws -> NodeID
     @discardableResult func createNode(title: String, under parentID: NodeID?) throws -> NodeID
-    @discardableResult func addUnder(_ parentID: NodeID, rawText: String) throws -> NodeID
-    func reparent(_ nodeID: NodeID, to newParent: NodeID?) throws
     func moveNode(_ nodeID: NodeID, to parent: NodeID?, at index: Int) throws
     func renameNode(_ nodeID: NodeID, to title: String) throws
     func deleteNode(_ nodeID: NodeID) throws
 }
 
-extension Vault: VaultBacking {
-    @discardableResult
-    public func convert(_ noteID: NoteID) throws -> NodeID {
-        try convert(noteID, using: DefaultNoteProcessor())
-    }
-
-    @discardableResult
-    public func addUnder(_ parentID: NodeID, rawText: String) throws -> NodeID {
-        try addUnder(parentID, rawText: rawText, using: DefaultNoteProcessor())
-    }
-}
+extension Vault: VaultBacking {}
 
 /// Main app state over `TinkerwayVault`.
 ///
@@ -111,32 +83,21 @@ public final class VaultModel {
     public private(set) var forest: [TreeNode] = []
     public private(set) var collapsedIDs: Set<NodeID> = []
 
-    public var selectedLayer: WorkspaceLayer = .tree
-    public var selection: DetailSelection?
-    public var aimedParentID: NodeID?
-    /// Where Quick Capture files new thoughts: under this node, or into
-    /// Stream as Queued when nil.
-    public var quickCaptureTargetID: NodeID?
-    public var composeText: String = ""
+    /// The row being edited (a node or the draft). The outline puts the
+    /// typing cursor here whenever `focusRequest` changes.
+    public private(set) var selectedID: NodeID?
+    public private(set) var focusRequest: Int = 0
+    public private(set) var draft: OutlineDraft?
     public var lastActionError: String?
-
-    public var quickCaptureShortcut: HotKeyShortcut
-    public var hotKeyError: String?
 
     private var vault: (any VaultBacking)?
     private let opener: (URL) throws -> any VaultBacking
-    private let shortcutStore: ShortcutStore
 
     /// Production initializer: unlocks `root` (or `TINKERWAY_VAULT_ROOT` if set,
     /// else `VaultLocation.defaultRoot`) using the OS Keychain.
-    public convenience init(
-        vaultRoot: URL? = nil,
-        shortcutStore: ShortcutStore = ShortcutStore()
-    ) {
-        let resolvedRoot = vaultRoot ?? Self.resolvedDefaultVaultRoot()
+    public convenience init(vaultRoot: URL? = nil) {
         self.init(
-            vaultRoot: resolvedRoot,
-            shortcutStore: shortcutStore,
+            vaultRoot: vaultRoot ?? Self.resolvedDefaultVaultRoot(),
             opener: { try Vault.unlock(at: $0) }
         )
     }
@@ -145,12 +106,9 @@ public final class VaultModel {
     /// in-memory or pre-opened vault with no Keychain interaction).
     public init(
         vaultRoot: URL,
-        shortcutStore: ShortcutStore = ShortcutStore(),
         opener: @escaping (URL) throws -> any VaultBacking
     ) {
         self.vaultRoot = vaultRoot
-        self.shortcutStore = shortcutStore
-        self.quickCaptureShortcut = shortcutStore.load()
         self.opener = opener
         unlock()
     }
@@ -189,16 +147,8 @@ public final class VaultModel {
             lastActionError = String(describing: error)
         }
         // Forget references to nodes that no longer exist (deleted).
-        if let aimed = aimedParentID, findNode(aimed, in: forest) == nil { aimedParentID = nil }
-        if let target = quickCaptureTargetID, findNode(target, in: forest) == nil { quickCaptureTargetID = nil }
-        if case .node(let id) = selection, findNode(id, in: forest) == nil { selection = nil }
-        if selection == nil {
-            if let firstRoot = forest.first {
-                selection = .node(firstRoot.id)
-            } else if let latest = streamItems.last {
-                selection = .note(latest.id)
-            }
-        }
+        if let parent = draft?.parentID, findNode(parent, in: forest) == nil { draft = nil }
+        if let id = selectedID, id != draft?.id, findNode(id, in: forest) == nil { selectedID = nil }
     }
 
     // MARK: - Derived state
@@ -207,30 +157,9 @@ public final class VaultModel {
         loadState == .unlocked
     }
 
-    public var queuedCount: Int {
-        streamItems.filter(\.isQueued).count
-    }
-
-    public var aimedParentTitle: String? {
-        guard let aimedParentID else { return nil }
-        return findNode(aimedParentID, in: forest)?.title
-    }
-
-    public var quickCaptureTargetTitle: String? {
-        guard let quickCaptureTargetID else { return nil }
-        return findNode(quickCaptureTargetID, in: forest)?.title
-    }
-
     /// The node `id` with its children, wherever it sits in the outline.
     public func treeNode(_ id: NodeID) -> TreeNode? {
         findNode(id, in: forest)
-    }
-
-    /// Every node in outline order, ignoring collapsed state.
-    public var nodeChoices: [NodeChoice] {
-        var choices: [NodeChoice] = []
-        appendChoices(from: forest, depth: 0, excluding: nil, into: &choices)
-        return choices
     }
 
     /// Parents `nodeID` can move under: every node outside its own subtree.
@@ -240,152 +169,152 @@ public final class VaultModel {
         return choices
     }
 
+    /// The outline as shown: expanded nodes in order, plus the draft row.
     public var visibleTreeRows: [VisibleTreeRow] {
         var rows: [VisibleTreeRow] = []
         appendRows(from: forest, depth: 0, parentID: nil, grandparentID: nil, into: &rows)
         return rows
     }
 
-    public var selectedDetail: DetailContent? {
-        guard let selection, let vault else { return nil }
-        switch selection {
-        case .note(let noteID):
-            guard let item = streamItems.first(where: { $0.id == noteID }) else { return nil }
-            let breadcrumb: [String]
-            if let nodeID = item.nodeID {
-                breadcrumb = pathTitles(to: nodeID, in: forest) ?? []
-            } else {
-                breadcrumb = []
-            }
-            return DetailContent(
-                heading: item.nodeTitle ?? "Original capture",
-                subtitle: item.isQueued ? "Queued in Stream" : "Organized",
-                rawText: item.rawText,
-                capturedAt: item.capturedAt,
-                isReadable: item.isReadable,
-                noteID: item.id,
-                nodeID: item.nodeID,
-                breadcrumb: breadcrumb
-            )
-
-        case .node(let nodeID):
-            guard let treeNode = findNode(nodeID, in: forest) else { return nil }
-            let breadcrumb = pathTitles(to: nodeID, in: forest) ?? [treeNode.title]
-            guard let sourceNoteID = treeNode.sourceNoteID else {
-                return DetailContent(
-                    heading: treeNode.title,
-                    subtitle: "Outline node",
-                    rawText: "",
-                    capturedAt: treeNode.node.createdAt,
-                    isReadable: true,
-                    noteID: nil,
-                    nodeID: treeNode.id,
-                    breadcrumb: breadcrumb
-                )
-            }
-            let source = try? vault.source(of: nodeID)
-            let streamItem = streamItems.first(where: { $0.id == sourceNoteID })
-            return DetailContent(
-                heading: treeNode.title,
-                subtitle: "Derived node",
-                rawText: source?.rawText ?? streamItem?.rawText ?? "",
-                capturedAt: source?.capturedAt ?? streamItem?.capturedAt ?? treeNode.node.createdAt,
-                isReadable: source != nil || (streamItem?.isReadable ?? false),
-                noteID: sourceNoteID,
-                nodeID: treeNode.id,
-                breadcrumb: breadcrumb
-            )
-        }
+    /// The sealed capture behind a node made from a capture, when its words
+    /// say more than the node's title. Captures never change.
+    public func capturedText(for nodeID: NodeID) -> String? {
+        guard let item = streamItems.first(where: { $0.nodeID == nodeID }), item.isReadable else { return nil }
+        let text = item.rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text != treeNode(nodeID)?.title else { return nil }
+        return text
     }
 
-    // MARK: - Capture & Stream actions
+    // MARK: - Inline editing
 
-    /// Seal `rawText` into the vault as a new Queued capture in Stream.
-    @discardableResult
-    public func capture(_ rawText: String) -> Bool {
-        guard let vault else { return false }
-        do {
-            let noteID = try vault.capture(rawText)
-            lastActionError = nil
-            reload()
-            if selectedLayer == .stream {
-                selection = .note(noteID)
-            }
-            return true
-        } catch VaultError.emptyBody {
-            return false
-        } catch {
-            lastActionError = String(describing: error)
-            return false
-        }
+    /// Open an empty row at `index` among `parentID`'s children (the top level
+    /// when nil) with the cursor in it.
+    public func startDraft(under parentID: NodeID?, at index: Int) {
+        if let parentID { collapsedIDs.remove(parentID) }
+        let next = OutlineDraft(parentID: parentID, index: index)
+        draft = next
+        focus(next.id)
     }
 
-    /// Submit the bottom compose dock: attaches under `aimedParentID` if aimed,
-    /// otherwise captures into Stream as Queued.
+    /// Open an empty top-level row at the end of the outline.
+    public func startProject() {
+        startDraft(under: nil, at: forest.count)
+    }
+
+    /// The cursor entered row `id` (a click, or `focusRequest`). An empty
+    /// draft elsewhere goes away.
+    public func beginEditing(_ id: NodeID) {
+        if let draft, draft.id != id { self.draft = nil }
+        selectedID = id
+    }
+
+    /// Save what was typed into row `id`: rename a node, or turn a draft with
+    /// text into a node in its place. Returns the row's node ID afterwards,
+    /// or nil for an empty draft or a row that no longer exists.
     @discardableResult
-    public func submitCompose() -> Bool {
-        let text = composeText
-        if let parentID = aimedParentID {
-            guard let createdID = addUnder(parentID: parentID, rawText: text) else {
-                return false
+    public func commitTitle(_ id: NodeID, _ text: String) -> NodeID? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let draft, draft.id == id {
+            guard !trimmed.isEmpty, let vault else { return nil }
+            do {
+                let nodeID = try vault.createNode(title: trimmed, under: draft.parentID)
+                try vault.moveNode(nodeID, to: draft.parentID, at: draft.index)
+                self.draft = nil
+                lastActionError = nil
+                reload()
+                if selectedID == id { selectedID = nodeID }
+                return nodeID
+            } catch {
+                lastActionError = String(describing: error)
+                return nil
             }
-            composeText = ""
-            aimedParentID = nil
-            selection = .node(createdID)
-            return true
+        }
+        guard let node = treeNode(id) else { return nil }
+        if !trimmed.isEmpty, trimmed != node.title {
+            rename(nodeID: id, to: trimmed)
+        }
+        return id
+    }
+
+    /// Enter in row `id`: save it and open a new row below it, as its first
+    /// child when its children are showing, else as its next sibling.
+    public func insertRow(after id: NodeID, text: String) {
+        guard let nodeID = commitTitle(id, text),
+              let row = visibleTreeRows.first(where: { $0.id == nodeID }) else { return }
+        if row.hasChildren, !row.isCollapsed {
+            startDraft(under: nodeID, at: 0)
         } else {
-            guard capture(text) else { return false }
-            composeText = ""
-            return true
+            startDraft(under: row.parentID, at: row.siblingIndex + 1)
         }
     }
 
-    /// Quick Capture: file `rawText` under `quickCaptureTargetID` when set,
-    /// otherwise into Stream as Queued.
-    @discardableResult
-    public func quickCapture(_ rawText: String) -> Bool {
-        if let target = quickCaptureTargetID {
-            return addUnder(parentID: target, rawText: rawText) != nil
+    /// Tab in row `id`: save it and nest it under the row above at its level.
+    public func indentRow(_ id: NodeID, text: String) {
+        if var next = draft, next.id == id {
+            let siblings = children(of: next.parentID)
+            guard next.index > 0, next.index <= siblings.count else { return }
+            let previous = siblings[next.index - 1]
+            collapsedIDs.remove(previous.id)
+            next.parentID = previous.id
+            next.index = previous.children.count
+            draft = next
+            focus(id)
+            return
         }
-        return capture(rawText)
+        guard let nodeID = commitTitle(id, text) else { return }
+        indent(nodeID: nodeID)
     }
 
-    /// Convert a queued capture into a root node in Tree.
-    @discardableResult
-    public func convert(noteID: NoteID) -> NodeID? {
-        guard let vault else { return nil }
-        do {
-            let nodeID = try vault.convert(noteID)
-            lastActionError = nil
-            reload()
-            if selection == .note(noteID) {
-                selection = .note(noteID)
-            }
-            return nodeID
-        } catch {
-            lastActionError = String(describing: error)
-            return nil
+    /// Shift-Tab in row `id`: save it and move it out to just after its parent.
+    public func outdentRow(_ id: NodeID, text: String) {
+        if var next = draft, next.id == id {
+            guard let parentID = next.parentID,
+                  let parent = visibleTreeRows.first(where: { $0.id == parentID }) else { return }
+            next.parentID = parent.parentID
+            next.index = parent.siblingIndex + 1
+            draft = next
+            focus(id)
+            return
         }
+        guard let nodeID = commitTitle(id, text) else { return }
+        outdent(nodeID: nodeID)
+    }
+
+    /// ↑ or ↓ in row `id`: save it and put the cursor in the row above or
+    /// below. Leaving an empty draft drops it.
+    public func moveCursor(from id: NodeID, text: String, by offset: Int) {
+        let isEmptyDraft = draft?.id == id && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let fromID = isEmptyDraft ? id : commitTitle(id, text)
+        let rows = visibleTreeRows
+        guard let fromID, let index = rows.firstIndex(where: { $0.id == fromID }),
+              rows.indices.contains(index + offset) else { return }
+        if isEmptyDraft { draft = nil }
+        focus(rows[index + offset].id)
+    }
+
+    /// ⌫ in an empty row: remove it and put the cursor in the row above. A
+    /// node with children stays; delete it from its menu instead.
+    public func removeEmptyRow(_ id: NodeID) {
+        let rows = visibleTreeRows
+        guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+        let neighbor = index > 0 ? rows[index - 1].id : (rows.count > 1 ? rows[1].id : nil)
+        if draft?.id == id {
+            draft = nil
+        } else {
+            guard treeNode(id)?.children.isEmpty == true, perform({ try $0.deleteNode(id) }) else { return }
+        }
+        if let neighbor { focus(neighbor) } else { selectedID = nil }
+    }
+
+    /// The cursor left row `id` without moving to another row (Esc, or a
+    /// click elsewhere): save it, and drop it if it is an empty draft.
+    public func endEditing(_ id: NodeID, text: String, deselect: Bool) {
+        let nodeID = commitTitle(id, text)
+        if draft?.id == id, nodeID == nil, deselect || selectedID != id { draft = nil }
+        if deselect, selectedID == id || selectedID == nodeID { selectedID = nil }
     }
 
     // MARK: - Tree actions
-
-    @discardableResult
-    public func addUnder(parentID: NodeID, rawText: String) -> NodeID? {
-        guard let vault else { return nil }
-        do {
-            let newNodeID = try vault.addUnder(parentID, rawText: rawText)
-            collapsedIDs.remove(parentID)
-            lastActionError = nil
-            reload()
-            return newNodeID
-        } catch VaultError.emptyBody {
-            return nil
-        } catch {
-            lastActionError = String(describing: error)
-            return nil
-        }
-    }
 
     /// Create a node directly (no capture): a project at the top level when
     /// `parentID` is nil, otherwise the last child of `parentID`.
@@ -397,8 +326,7 @@ public final class VaultModel {
             if let parentID { collapsedIDs.remove(parentID) }
             lastActionError = nil
             reload()
-            selectedLayer = .tree
-            selection = .node(nodeID)
+            focus(nodeID)
             return nodeID
         } catch VaultError.emptyTitle {
             return nil
@@ -413,13 +341,19 @@ public final class VaultModel {
         perform { try $0.renameNode(nodeID, to: title) }
     }
 
-    /// Delete `nodeID`; its children move up into its place and its source
-    /// capture goes back to Queued in Stream.
+    /// Delete `nodeID`; its children move up into its place. The cursor moves
+    /// to the row above.
     @discardableResult
     public func delete(nodeID: NodeID) -> Bool {
-        let parentID = findParentID(of: nodeID)
+        let rows = visibleTreeRows.filter { !$0.isDraft }
+        let index = rows.firstIndex { $0.id == nodeID }
+        let neighbor = index.flatMap { $0 > 0 ? rows[$0 - 1].id : nil }
         guard perform({ try $0.deleteNode(nodeID) }) else { return false }
-        selection = parentID.map { .node($0) } ?? forest.first.map { .node($0.id) }
+        if let neighbor {
+            focus(neighbor)
+        } else if let first = forest.first {
+            focus(first.id)
+        }
         return true
     }
 
@@ -428,109 +362,91 @@ public final class VaultModel {
     public func move(nodeID: NodeID, to parentID: NodeID?) -> Bool {
         guard perform({ try $0.moveNode(nodeID, to: parentID, at: Int.max) }) else { return false }
         if let parentID { collapsedIDs.remove(parentID) }
-        selection = .node(nodeID)
+        focus(nodeID)
         return true
     }
 
     @discardableResult
     public func moveUp(nodeID: NodeID) -> Bool {
-        guard let row = visibleTreeRows.first(where: { $0.id == nodeID }), row.canMoveUp else { return false }
-        return perform { try $0.moveNode(nodeID, to: row.parentID, at: row.siblingIndex - 1) }
+        guard let row = visibleTreeRows.first(where: { $0.id == nodeID && !$0.isDraft }), row.canMoveUp,
+              perform({ try $0.moveNode(nodeID, to: row.parentID, at: row.siblingIndex - 1) }) else { return false }
+        focus(nodeID)
+        return true
     }
 
     @discardableResult
     public func moveDown(nodeID: NodeID) -> Bool {
-        guard let row = visibleTreeRows.first(where: { $0.id == nodeID }), row.canMoveDown else { return false }
-        return perform { try $0.moveNode(nodeID, to: row.parentID, at: row.siblingIndex + 1) }
+        guard let row = visibleTreeRows.first(where: { $0.id == nodeID && !$0.isDraft }), row.canMoveDown,
+              perform({ try $0.moveNode(nodeID, to: row.parentID, at: row.siblingIndex + 1) }) else { return false }
+        focus(nodeID)
+        return true
     }
 
-    /// Indent `nodeID` under its previous sibling.
+    /// Indent `nodeID` to the end of its previous sibling's children.
     @discardableResult
     public func indent(nodeID: NodeID) -> Bool {
-        guard let vault,
-              let row = visibleTreeRows.first(where: { $0.id == nodeID }),
-              let prevSiblingID = row.previousSiblingID else {
-            return false
-        }
-        do {
-            try vault.reparent(nodeID, to: prevSiblingID)
-            collapsedIDs.remove(prevSiblingID)
-            lastActionError = nil
-            reload()
-            selection = .node(nodeID)
-            return true
-        } catch {
-            lastActionError = String(describing: error)
-            return false
-        }
+        guard let row = visibleTreeRows.first(where: { $0.id == nodeID && !$0.isDraft }),
+              let previousID = row.previousSiblingID,
+              perform({ try $0.moveNode(nodeID, to: previousID, at: Int.max) }) else { return false }
+        collapsedIDs.remove(previousID)
+        focus(nodeID)
+        return true
     }
 
-    /// Outdent `nodeID` up to its parent's level (or root if parent is a root).
+    /// Outdent `nodeID` to just after its parent.
     @discardableResult
     public func outdent(nodeID: NodeID) -> Bool {
-        guard let vault,
-              let row = visibleTreeRows.first(where: { $0.id == nodeID }),
-              row.parentID != nil else {
+        let rows = visibleTreeRows
+        guard let row = rows.first(where: { $0.id == nodeID && !$0.isDraft }),
+              let parentID = row.parentID,
+              let parent = rows.first(where: { $0.id == parentID }),
+              perform({ try $0.moveNode(nodeID, to: row.grandparentID, at: parent.siblingIndex + 1) }) else {
             return false
         }
-        do {
-            try vault.reparent(nodeID, to: row.grandparentID)
-            lastActionError = nil
-            reload()
-            selection = .node(nodeID)
-            return true
-        } catch {
-            lastActionError = String(describing: error)
-            return false
-        }
+        focus(nodeID)
+        return true
     }
 
     public func toggleCollapse(nodeID: NodeID) {
-        if collapsedIDs.contains(nodeID) {
+        setCollapsed(nodeID, !collapsedIDs.contains(nodeID))
+    }
+
+    /// Hide or show `nodeID`'s children. A draft inside goes away.
+    public func setCollapsed(_ nodeID: NodeID, _ collapsed: Bool) {
+        guard collapsed else {
             collapsedIDs.remove(nodeID)
-        } else {
-            collapsedIDs.insert(nodeID)
+            return
+        }
+        guard treeNode(nodeID)?.children.isEmpty == false else { return }
+        collapsedIDs.insert(nodeID)
+        if let parentID = draft?.parentID,
+           parentID == nodeID || (ancestorIDs(of: parentID, in: forest) ?? []).contains(nodeID) {
+            draft = nil
+        }
+        if let selectedID, selectedID != nodeID,
+           (ancestorIDs(of: selectedID, in: forest) ?? []).contains(nodeID) {
+            focus(nodeID)
         }
     }
 
-    public func showInTree(nodeID: NodeID) {
+    /// Expand the path to `nodeID` and put the cursor in it.
+    public func reveal(nodeID: NodeID) {
         if let ancestorIDs = ancestorIDs(of: nodeID, in: forest) {
             for ancestor in ancestorIDs {
                 collapsedIDs.remove(ancestor)
             }
         }
-        selectedLayer = .tree
-        selection = .node(nodeID)
+        focus(nodeID)
     }
 
-    public func openOriginal(noteID: NoteID) {
-        selection = .note(noteID)
+    private func focus(_ id: NodeID) {
+        selectedID = id
+        focusRequest += 1
     }
 
-    public func openNodeDetail(nodeID: NodeID) {
-        selection = .node(nodeID)
-    }
-
-    public func aimCompose(at parentID: NodeID?) {
-        aimedParentID = parentID
-        if let parentID {
-            collapsedIDs.remove(parentID)
-        }
-    }
-
-    public func cancelAim() {
-        aimedParentID = nil
-    }
-
-    // MARK: - Shortcut settings
-
-    public func updateQuickCaptureShortcut(_ shortcut: HotKeyShortcut) {
-        quickCaptureShortcut = shortcut
-        shortcutStore.save(shortcut)
-    }
-
-    public func resetQuickCaptureShortcut() {
-        quickCaptureShortcut = shortcutStore.reset()
+    private func children(of parentID: NodeID?) -> [TreeNode] {
+        guard let parentID else { return forest }
+        return treeNode(parentID)?.children ?? []
     }
 
     /// Run a tree edit, reload, and report failures in `lastActionError`.
@@ -558,10 +474,6 @@ public final class VaultModel {
         }
     }
 
-    private func findParentID(of id: NodeID) -> NodeID? {
-        findNode(id, in: forest)?.parentID
-    }
-
     private func appendRows(
         from nodes: [TreeNode],
         depth: Int,
@@ -569,12 +481,34 @@ public final class VaultModel {
         grandparentID: NodeID?,
         into rows: inout [VisibleTreeRow]
     ) {
+        let draftHere = draft.flatMap { $0.parentID == parentID ? $0 : nil }
+        func appendDraft(_ draft: OutlineDraft, at index: Int) {
+            rows.append(
+                VisibleTreeRow(
+                    id: draft.id,
+                    isDraft: true,
+                    title: "",
+                    depth: depth,
+                    childCount: 0,
+                    hasChildren: false,
+                    isCollapsed: false,
+                    sourceNoteID: nil,
+                    previousSiblingID: index > 0 ? nodes[index - 1].id : nil,
+                    parentID: parentID,
+                    grandparentID: grandparentID,
+                    siblingIndex: index,
+                    siblingCount: nodes.count
+                )
+            )
+        }
         for (index, node) in nodes.enumerated() {
+            if let draftHere, draftHere.index == index { appendDraft(draftHere, at: index) }
             let prevSibling = index > 0 ? nodes[index - 1].id : nil
             let collapsed = collapsedIDs.contains(node.id)
             rows.append(
                 VisibleTreeRow(
                     id: node.id,
+                    isDraft: false,
                     title: node.title,
                     depth: depth,
                     childCount: node.children.count,
@@ -588,7 +522,7 @@ public final class VaultModel {
                     siblingCount: nodes.count
                 )
             )
-            if !collapsed && !node.children.isEmpty {
+            if !collapsed && (!node.children.isEmpty || draft?.parentID == node.id) {
                 appendRows(
                     from: node.children,
                     depth: depth + 1,
@@ -598,6 +532,7 @@ public final class VaultModel {
                 )
             }
         }
+        if let draftHere, draftHere.index >= nodes.count { appendDraft(draftHere, at: nodes.count) }
     }
 
     private func findNode(_ id: NodeID, in nodes: [TreeNode]) -> TreeNode? {
@@ -612,17 +547,6 @@ public final class VaultModel {
         for node in nodes {
             if node.id == target { return trail }
             if let found = ancestorIDs(of: target, in: node.children, trail: trail + [node.id]) {
-                return found
-            }
-        }
-        return nil
-    }
-
-    private func pathTitles(to target: NodeID, in nodes: [TreeNode], trail: [String] = []) -> [String]? {
-        for node in nodes {
-            let nextTrail = trail + [node.title]
-            if node.id == target { return nextTrail }
-            if let found = pathTitles(to: target, in: node.children, trail: nextTrail) {
                 return found
             }
         }

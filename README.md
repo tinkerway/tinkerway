@@ -8,7 +8,7 @@ One Mac app to capture thoughts fast, organize your projects in one outline, and
 
 ## App
 
-Native SwiftUI macOS 15+ app under [`apps/tinkerway-mac`](apps/tinkerway-mac/) built on [`packages/TinkerwayVault`](packages/TinkerwayVault/) (Apple frameworks only: SwiftUI, AppKit, CryptoKit, Security, Carbon). Hit `⌥Space` anywhere on your Mac to seal a thought into an immutable Stream, convert captures into one nested Tree, and click any node to read the original words. Raw captures stay sealed and unchanged in encrypted `.tw` files, and the master key never reaches UI code. Plan: [`ROADMAP.md`](ROADMAP.md). Norms: [`docs/`](docs/).
+Native SwiftUI macOS 15+ app under [`apps/tinkerway-mac`](apps/tinkerway-mac/) built on [`packages/TinkerwayVault`](packages/TinkerwayVault/) (Apple frameworks only: SwiftUI, AppKit, CryptoKit, Security). Type your projects and work straight into one nested, encrypted outline, like an outliner, and share one branch read-only with your AI agents. The master key never reaches UI code. Plan: [`ROADMAP.md`](ROADMAP.md). Norms: [`docs/`](docs/).
 
 ```bash
 ./apps/tinkerway-mac/scripts/build-app.sh debug

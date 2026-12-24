@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 //
 // TinkerwayMac: native SwiftUI macOS 15+ app over TinkerwayVault.
-// Apple frameworks only (SwiftUI, AppKit, Carbon). No third-party packages.
+// Apple frameworks only (SwiftUI, AppKit). No third-party packages.
 
 import PackageDescription
 

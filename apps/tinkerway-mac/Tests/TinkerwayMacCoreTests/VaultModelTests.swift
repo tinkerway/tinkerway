@@ -1,4 +1,3 @@
-import Carbon.HIToolbox
 import Foundation
 import XCTest
 import TinkerwayMacCore
@@ -7,51 +6,23 @@ import TinkerwayMacCore
 @MainActor
 final class VaultModelTests: XCTestCase {
     private func makeModel(vault: FakeVault = FakeVault()) -> VaultModel {
-        let suiteName = "tinkerway.test.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        addTeardownBlock {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
-        return VaultModel(
-            vaultRoot: URL(fileURLWithPath: "/tmp/tinkerway-test-vault"),
-            shortcutStore: ShortcutStore(defaults: defaults),
-            opener: { _ in vault }
-        )
+        VaultModel(vaultRoot: URL(fileURLWithPath: "/tmp/tinkerway-test-vault"), opener: { _ in vault })
     }
 
-    func testCaptureConvertAddUnderIndentOutdentAndDetailFlow() throws {
-        let model = makeModel()
+    func testNodesFromOlderCapturesIndentOutdentAndShowTheirWords() throws {
+        // Vaults made before inline typing hold nodes derived from captures.
+        let vault = FakeVault()
+        let noteID = try vault.capture("  Project  kickoff  2026/12/9\n\nFull original details.")
+        let root1 = try vault.convert(noteID)
+        let child1 = try vault.addUnder(root1, rawText: "First child task")
+        let child2 = try vault.addUnder(root1, rawText: "Second child task")
+        let model = makeModel(vault: vault)
         XCTAssertTrue(model.isUnlocked)
-        XCTAssertTrue(model.streamItems.isEmpty)
 
-        // Capture a thought into Stream as Queued
-        XCTAssertTrue(model.capture("  Project  kickoff  2026/12/9\n\nFull original details."))
-        XCTAssertEqual(model.streamItems.count, 1)
-        XCTAssertEqual(model.queuedCount, 1)
-        let firstNoteID = model.streamItems[0].id
-        XCTAssertTrue(model.streamItems[0].isQueued)
-
-        // Open original detail before converting
-        model.openOriginal(noteID: firstNoteID)
-        XCTAssertEqual(model.selectedDetail?.rawText, "  Project  kickoff  2026/12/9\n\nFull original details.")
-        XCTAssertNil(model.selectedDetail?.nodeID)
-
-        // Convert to root node
-        let root1 = try XCTUnwrap(model.convert(noteID: firstNoteID))
-        XCTAssertEqual(model.queuedCount, 0)
-        XCTAssertEqual(model.streamItems[0].nodeID, root1)
-        XCTAssertEqual(model.streamItems[0].nodeTitle, "Project kickoff 2026-12-09")
-
-        // Aim compose at root1 ("Add under") and submit
-        model.aimCompose(at: root1)
-        XCTAssertEqual(model.aimedParentTitle, "Project kickoff 2026-12-09")
-        model.composeText = "First child task"
-        XCTAssertTrue(model.submitCompose())
-        XCTAssertNil(model.aimedParentID)
-        XCTAssertEqual(model.composeText, "")
-
-        let child1 = try XCTUnwrap(model.visibleTreeRows.first(where: { $0.title == "First child task" })?.id)
-        let child2 = try XCTUnwrap(model.addUnder(parentID: root1, rawText: "Second child task"))
+        // The sealed capture stays readable under the cleaned-up title.
+        XCTAssertEqual(model.treeNode(root1)?.title, "Project kickoff 2026-12-09")
+        XCTAssertEqual(model.capturedText(for: root1), "Project  kickoff  2026/12/9\n\nFull original details.")
+        XCTAssertNil(model.capturedText(for: child1), "a capture that is all title shows nothing extra")
 
         // Indent child2 under child1
         XCTAssertFalse(model.indent(nodeID: child1)) // first sibling cannot indent
@@ -60,18 +31,12 @@ final class VaultModelTests: XCTestCase {
         XCTAssertEqual(rowsAfterIndent.map(\.depth), [0, 1, 2])
         XCTAssertEqual(rowsAfterIndent.last?.id, child2)
 
-        // Collapse root1 hides children; showInTree expands ancestors and selects child2
+        // Collapse root1 hides children; reveal expands ancestors and selects child2
         model.toggleCollapse(nodeID: root1)
         XCTAssertEqual(model.visibleTreeRows.count, 1)
-        model.showInTree(nodeID: child2)
-        XCTAssertEqual(model.selectedLayer, .tree)
-        XCTAssertEqual(model.selection, .node(child2))
+        model.reveal(nodeID: child2)
+        XCTAssertEqual(model.selectedID, child2)
         XCTAssertEqual(model.visibleTreeRows.count, 3)
-        XCTAssertEqual(
-            model.selectedDetail?.breadcrumb,
-            ["Project kickoff 2026-12-09", "First child task", "Second child task"]
-        )
-        XCTAssertEqual(model.selectedDetail?.rawText, "Second child task")
 
         // Outdent child2 back under root1, then outdent again to root level
         XCTAssertTrue(model.outdent(nodeID: child2))
@@ -81,30 +46,93 @@ final class VaultModelTests: XCTestCase {
         XCTAssertFalse(model.outdent(nodeID: child2)) // root cannot outdent
     }
 
-    func testProjectOutlineEditingAndAimedQuickCapture() throws {
+    func testTypingInlineBuildsTheOutline() throws {
         let model = makeModel()
-        XCTAssertEqual(model.selectedLayer, .tree, "the app lands on the outline")
 
+        // New project opens an empty row; Return with no text saves nothing.
+        model.startProject()
+        let firstDraft = try XCTUnwrap(model.draft)
+        XCTAssertEqual(model.selectedID, firstDraft.id)
+        model.insertRow(after: firstDraft.id, text: "   ")
+        XCTAssertTrue(model.forest.isEmpty)
+
+        // Typing then Return saves the row and opens the next one below it.
+        model.insertRow(after: firstDraft.id, text: "Launch")
+        let launch = try XCTUnwrap(model.forest.first?.id)
+        XCTAssertEqual(model.selectedID, model.draft?.id)
+        XCTAssertTrue(model.streamItems.isEmpty, "typing makes outline nodes, not captures")
+        XCTAssertNil(model.draft?.parentID)
+        XCTAssertEqual(model.draft?.index, 1)
+
+        // Tab nests the empty row under Launch; typing fills Launch's children in order.
+        model.indentRow(try XCTUnwrap(model.draft?.id), text: "")
+        XCTAssertEqual(model.draft?.parentID, launch)
+        model.insertRow(after: try XCTUnwrap(model.draft?.id), text: "Write copy")
+        model.insertRow(after: try XCTUnwrap(model.draft?.id), text: "Ship")
+        XCTAssertEqual(model.visibleTreeRows.map(\.title), ["Launch", "Write copy", "Ship", ""])
+        XCTAssertEqual(model.visibleTreeRows.map(\.depth), [0, 1, 1, 1])
+        let copy = try XCTUnwrap(model.visibleTreeRows[1].id)
+        let ship = try XCTUnwrap(model.visibleTreeRows[2].id)
+
+        // Return on a row whose children show opens its first child, and the
+        // earlier empty row goes away.
+        model.insertRow(after: launch, text: "Launch")
+        XCTAssertEqual(model.visibleTreeRows.map(\.isDraft), [false, true, false, false])
+        XCTAssertEqual(model.draft?.parentID, launch)
+
+        // ↓ from the empty row drops it; ↓ again saves a retitled row.
+        model.moveCursor(from: try XCTUnwrap(model.draft?.id), text: "", by: 1)
+        XCTAssertNil(model.draft)
+        XCTAssertEqual(model.selectedID, copy)
+        model.moveCursor(from: copy, text: "Write launch copy ", by: 1)
+        XCTAssertEqual(model.treeNode(copy)?.title, "Write launch copy")
+        XCTAssertEqual(model.selectedID, ship)
+
+        // Tab then Shift-Tab: Ship comes back right after its old parent,
+        // ahead of a later sibling, not at the end.
+        let celebrate = try XCTUnwrap(model.createNode(title: "Celebrate", under: launch))
+        model.indentRow(ship, text: "Ship")
+        XCTAssertEqual(model.treeNode(copy)?.children.map(\.id), [ship])
+        model.outdentRow(ship, text: "Ship")
+        XCTAssertEqual(model.treeNode(launch)?.children.map(\.id), [copy, ship, celebrate])
+        XCTAssertEqual(model.selectedID, ship)
+
+        // ⌫ in an emptied row removes it and moves up; a row with children stays.
+        model.removeEmptyRow(ship)
+        XCTAssertEqual(model.treeNode(launch)?.children.map(\.id), [copy, celebrate])
+        XCTAssertEqual(model.selectedID, copy)
+        model.removeEmptyRow(launch)
+        XCTAssertNotNil(model.treeNode(launch))
+
+        // A cleared title never saves, and a late edit from an old row is ignored.
+        XCTAssertEqual(model.commitTitle(copy, "  "), copy)
+        XCTAssertEqual(model.treeNode(copy)?.title, "Write launch copy")
+        XCTAssertNil(model.commitTitle(firstDraft.id, "Stale"))
+        XCTAssertEqual(model.forest.map(\.id), [launch])
+
+        // Esc in an empty row drops it and clears the cursor.
+        model.insertRow(after: celebrate, text: "Celebrate")
+        let lastDraft = try XCTUnwrap(model.draft)
+        XCTAssertEqual(lastDraft.index, 2)
+        model.endEditing(lastDraft.id, text: "", deselect: true)
+        XCTAssertNil(model.draft)
+        XCTAssertNil(model.selectedID)
+    }
+
+    func testProjectOutlineEditing() throws {
+        let model = makeModel()
         let alpha = try XCTUnwrap(model.createNode(title: "Alpha"))
         let beta = try XCTUnwrap(model.createNode(title: "Beta"))
         let spec = try XCTUnwrap(model.createNode(title: "Spec", under: alpha))
+        let call = try XCTUnwrap(model.createNode(title: "Call the printer", under: beta))
+        let book = try XCTUnwrap(model.createNode(title: "Book venue", under: beta))
         XCTAssertNil(model.createNode(title: "   "))
-        XCTAssertEqual(model.selection, .node(spec))
-        XCTAssertTrue(model.streamItems.isEmpty, "direct nodes capture nothing")
-
-        // Quick Capture aimed at Beta files under Beta; without a target it queues in Stream.
-        model.quickCaptureTargetID = beta
-        XCTAssertEqual(model.quickCaptureTargetTitle, "Beta")
-        XCTAssertTrue(model.quickCapture("Call the printer"))
-        XCTAssertTrue(model.quickCapture("Book venue"))
-        let call = try XCTUnwrap(model.visibleTreeRows.first { $0.title == "Call the printer" })
-        XCTAssertEqual(call.parentID, beta)
-        XCTAssertEqual(model.queuedCount, 0)
+        XCTAssertEqual(model.selectedID, book)
+        XCTAssertTrue(model.streamItems.isEmpty, "outline nodes capture nothing")
 
         // Reorder siblings: Book venue up, then Alpha down below Beta.
-        let book = try XCTUnwrap(model.visibleTreeRows.first { $0.title == "Book venue" }?.id)
         XCTAssertTrue(model.moveUp(nodeID: book))
-        XCTAssertEqual(model.visibleTreeRows.filter { $0.parentID == beta }.map(\.id), [book, call.id])
+        XCTAssertEqual(model.visibleTreeRows.filter { $0.parentID == beta }.map(\.id), [book, call])
         XCTAssertFalse(model.moveUp(nodeID: book), "already first")
         XCTAssertTrue(model.moveDown(nodeID: alpha))
         XCTAssertEqual(model.forest.map(\.id), [beta, alpha])
@@ -116,37 +144,20 @@ final class VaultModelTests: XCTestCase {
         XCTAssertEqual(model.visibleTreeRows.first { $0.id == book }?.depth, 2)
 
         XCTAssertTrue(model.rename(nodeID: beta, to: "  Beta launch "))
-        XCTAssertEqual(model.quickCaptureTargetTitle, "Beta launch")
+        XCTAssertEqual(model.treeNode(beta)?.title, "Beta launch")
         XCTAssertFalse(model.rename(nodeID: beta, to: ""))
 
-        // Delete Beta: its child takes its place, the target clears, and the
-        // capture behind a deleted derived node goes back to Queued.
+        // Delete Beta: its child takes its place.
         XCTAssertTrue(model.delete(nodeID: beta))
-        XCTAssertEqual(model.forest.map(\.id), [call.id, alpha])
-        XCTAssertNil(model.quickCaptureTargetID)
-        XCTAssertTrue(model.delete(nodeID: call.id))
-        XCTAssertEqual(model.queuedCount, 1)
+        XCTAssertEqual(model.forest.map(\.id), [call, alpha])
         XCTAssertTrue(model.delete(nodeID: spec))
-        XCTAssertEqual(model.selection, .node(alpha), "deleting selects the parent")
-        XCTAssertEqual(model.forest.first?.children.map(\.id), [book])
-        XCTAssertTrue(model.quickCapture("Loose thought"))
-        XCTAssertEqual(model.queuedCount, 2)
+        XCTAssertEqual(model.selectedID, alpha, "deleting moves the cursor to the row above")
+        XCTAssertEqual(model.forest.last?.children.map(\.id), [book])
     }
 
-    func testEmptyCaptureIsIgnoredAndUnlockFailureIsReportedCleanly() {
-        let model = makeModel()
-        XCTAssertFalse(model.capture("   \n\t  "))
-        XCTAssertTrue(model.streamItems.isEmpty)
-        XCTAssertNil(model.lastActionError)
-
-        let suiteName = "tinkerway.fail.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        addTeardownBlock {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+    func testUnlockFailureIsReportedCleanly() {
         let failedModel = VaultModel(
             vaultRoot: URL(fileURLWithPath: "/tmp/missing-key-vault"),
-            shortcutStore: ShortcutStore(defaults: defaults),
             opener: { _ in throw VaultError.keystore("missing master key in Keychain") }
         )
         XCTAssertFalse(failedModel.isUnlocked)
@@ -155,48 +166,5 @@ final class VaultModelTests: XCTestCase {
         } else {
             XCTFail("expected failed loadState")
         }
-    }
-
-    func testShortcutDefaultsPersistenceAndFormatting() {
-        XCTAssertEqual(HotKeyShortcut.defaultQuickCapture.displayString, "⌥Space")
-
-        let custom = HotKeyShortcut(
-            keyCode: UInt32(kVK_Space),
-            carbonModifiers: UInt32(controlKey | optionKey)
-        )
-        XCTAssertEqual(custom.displayString, "⌃⌥Space")
-
-        let suiteName = "tinkerway.shortcut.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        addTeardownBlock {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
-        let store = ShortcutStore(defaults: defaults)
-        XCTAssertEqual(store.load(), .defaultQuickCapture)
-
-        store.save(custom)
-        XCTAssertEqual(store.load(), custom)
-
-        let reset = store.reset()
-        XCTAssertEqual(reset, .defaultQuickCapture)
-        XCTAssertEqual(store.load(), .defaultQuickCapture)
-    }
-
-    func testDirectNodeDetailHasNilNoteIDAndIsReadable() throws {
-        let vault = FakeVault()
-        let projectID = try vault.createNode(title: "Tinkerway", under: nil)
-        let model = makeModel(vault: vault)
-
-        XCTAssertEqual(model.visibleTreeRows.count, 1)
-        XCTAssertNil(model.visibleTreeRows[0].sourceNoteID)
-
-        model.openNodeDetail(nodeID: projectID)
-        let detail = try XCTUnwrap(model.selectedDetail)
-        XCTAssertEqual(detail.heading, "Tinkerway")
-        XCTAssertEqual(detail.subtitle, "Outline node")
-        XCTAssertNil(detail.noteID)
-        XCTAssertEqual(detail.nodeID, projectID)
-        XCTAssertTrue(detail.isReadable)
-        XCTAssertEqual(detail.rawText, "")
     }
 }

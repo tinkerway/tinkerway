@@ -9,30 +9,16 @@ struct TinkerwayMacApp: App {
 
     var body: some Scene {
         WindowGroup("Tinkerway", id: "main") {
-            MainView(
-                model: coordinator.model,
-                onOpenQuickCapture: { coordinator.toggleQuickCapture() }
-            )
-            .environment(coordinator.gatekeeper)
-            .onAppear {
-                coordinator.startIfNeeded()
-                appDelegate.coordinator = coordinator
-            }
+            MainView(model: coordinator.model)
+                .environment(coordinator.gatekeeper)
+                .onAppear {
+                    appDelegate.coordinator = coordinator
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 920, height: 640)
-        .commands {
-            CommandGroup(after: .newItem) {
-                Button("Quick Capture") {
-                    coordinator.toggleQuickCapture()
-                }
-            }
-        }
 
         MenuBarExtra("Tinkerway", systemImage: "point.3.connected.trianglepath.dotted") {
-            Button("Quick Capture (\(coordinator.model.quickCaptureShortcut.displayString))") {
-                coordinator.toggleQuickCapture()
-            }
             Button("Open Tinkerway") {
                 NSApplication.shared.activate(ignoringOtherApps: true)
                 openWindow(id: "main")
@@ -67,12 +53,7 @@ struct TinkerwayMacApp: App {
         .defaultSize(width: 640, height: 620)
 
         Settings {
-            SettingsView(
-                model: coordinator.model,
-                onShortcutChanged: { shortcut in
-                    coordinator.registerHotKey(shortcut)
-                }
-            )
+            SettingsView(model: coordinator.model)
         }
     }
 }
@@ -81,9 +62,6 @@ struct TinkerwayMacApp: App {
 final class AppCoordinator {
     let model: VaultModel
     let gatekeeper: AgentGatekeeper
-    private var hotKeyManager: GlobalHotKeyManager?
-    private var quickCapturePanel: QuickCapturePanelController?
-    private var started = false
 
     init() {
         let model = VaultModel()
@@ -93,32 +71,6 @@ final class AppCoordinator {
             logFile: AgentAccessLogFile(url: AgentAccessLocation.logURL(forVaultRoot: model.vaultRoot))
         )
         gatekeeper.startServer(at: AgentAccessLocation.socketURL(forVaultRoot: model.vaultRoot))
-    }
-
-    func startIfNeeded() {
-        guard !started else { return }
-        started = true
-
-        let panel = QuickCapturePanelController(model: model)
-        self.quickCapturePanel = panel
-
-        let manager = GlobalHotKeyManager { [weak panel] in
-            panel?.toggle()
-        }
-        self.hotKeyManager = manager
-        registerHotKey(model.quickCaptureShortcut)
-    }
-
-    func registerHotKey(_ shortcut: HotKeyShortcut) {
-        if let manager = hotKeyManager {
-            _ = manager.register(shortcut)
-            model.hotKeyError = manager.lastRegistrationError
-        }
-    }
-
-    func toggleQuickCapture() {
-        startIfNeeded()
-        quickCapturePanel?.toggle()
     }
 }
 
@@ -137,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        // Stay alive in the menu bar so global quick capture keeps working.
+        // Stay alive in the menu bar so agents can keep reading the shared branch.
         false
     }
 

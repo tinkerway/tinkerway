@@ -1,6 +1,6 @@
 # Tinkerway for macOS
 
-Native SwiftUI macOS 15+ app built directly on [`packages/TinkerwayVault`](../../packages/TinkerwayVault/). Uses Apple frameworks only (`SwiftUI`, `AppKit`, `Carbon`).
+Native SwiftUI macOS 15+ app built directly on [`packages/TinkerwayVault`](../../packages/TinkerwayVault/). Uses Apple frameworks only (`SwiftUI`, `AppKit`).
 
 ## Run
 
@@ -44,13 +44,10 @@ To try the app against a separate vault directory without touching your personal
 TINKERWAY_VAULT_ROOT=/path/to/vault swift run --package-path apps/tinkerway-mac
 ```
 
-## Features (Steps 1 and 2)
+## Features
 
-- **Outline (opens first):** projects and nested nodes with collapse/expand, **New project**, **Add under (`+`)** (`Esc` cancels), **Indent (`→`)**, **Outdent (`←`)**, and a **⋯**/right-click menu for **Rename**, **New Node Inside**, **Move Up**/**Move Down** (`⌥⌘↑`/`⌥⌘↓`), **Move To**, **Quick Capture Here**, and **Delete** (children move up into its place; its capture returns to Stream as Queued). The detail pane shows the node title, breadcrumb, and immutable original capture.
-- **Capture:** bottom compose dock (`Enter` sends, `Shift+Enter` adds a new line). Captures are sealed in `notes/<id>.tw` and land in Stream as **Queued**.
-- **Stream:** chronological history of every capture (**Queued** or **Organized**), with **Convert**, **Original**, and **Show in outline**.
-- **AI agents (Step 3):** select a node and choose **Share with Agents** to let Amp, Claude, or Cursor read that node and everything under it, read-only. Nothing is shared by default, only one branch is shared at a time, and **Stop Sharing** (detail pane, Agent Access window, or menu bar) takes effect on the agent's next request. **Agent Access…** shows the shared branch, an access log of every read and denial, and the setup commands.
-- **Quick Capture:** global shortcut (`⌥Space` by default, using the Carbon Hot Key API with no Accessibility permission required) and menu bar icon that open a floating capture panel over any app. Its destination menu sends the thought to Stream or straight under a chosen node. Change the shortcut anytime in **Settings (`⌘,`)**.
+- **Outline (the whole window):** click a row and type to rename it in place. **Return** adds a row below, **Tab**/**Shift-Tab** indent and outdent, **↑**/**↓** move between rows, **⌥⌘↑**/**⌥⌘↓** reorder, **⌘↑**/**⌘↓** fold, **⌫** in an empty row removes it, and **Esc** stops editing. The **⋯**/right-click menu has **Move Up**/**Move Down**, **Move To**, **Share with Agents**, and **Delete** (children move up into its place). A node made from a capture in an older vault shows the immutable original words under its title while selected.
+- **AI agents (Step 3):** choose **Share with Agents** on a node to let Amp, Claude, or Cursor read that node and everything under it, read-only. Nothing is shared by default, only one branch is shared at a time, and **Stop Sharing** (row menu, Agent Access window, or menu bar) takes effect on the agent's next request. The header's **Agents on/off** pill opens **Agent Access**, with the shared branch, an access log of every read and denial, and the setup commands. Tinkerway stays in the menu bar after you close the window so agents can keep reading.
 
 ## Connect an AI agent
 

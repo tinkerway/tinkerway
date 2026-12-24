@@ -30,9 +30,7 @@ final class AgentGatekeeperTests: XCTestCase {
     }
 
     private func makeModel(_ vault: FakeVault) -> VaultModel {
-        VaultModel(vaultRoot: folder.appendingPathComponent("vault"),
-                   shortcutStore: ShortcutStore(defaults: defaults),
-                   opener: { _ in vault })
+        VaultModel(vaultRoot: folder.appendingPathComponent("vault"), opener: { _ in vault })
     }
 
     private func call(_ gatekeeper: AgentGatekeeper, _ method: String, _ params: [String: Any] = [:],
@@ -56,11 +54,11 @@ final class AgentGatekeeperTests: XCTestCase {
         let roadmap = try vault.createNode(title: "Acme roadmap", under: nil)
         let step3 = try vault.createNode(title: "Step 3 gatekeeper", under: roadmap)
         let secret = try vault.createNode(title: "Salary negotiation", under: roadmap)
-        let model = makeModel(vault)
-        let task = try XCTUnwrap(model.addUnder(
-            parentID: step3,
+        let task = try vault.addUnder(
+            step3,
             rawText: "Ship the local MCP server with grants and an access log before the two week test"
-        ))
+        )
+        let model = makeModel(vault)
         let gatekeeper = makeGatekeeper(model)
 
         let initialize = try call(gatekeeper, "initialize", [
