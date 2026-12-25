@@ -1,6 +1,6 @@
 # Tinkerway roadmap
 
-Last updated: 24 Dec 2026. Owner: Rinas.
+Last updated: 25 Dec 2026. Owner: Rinas.
 
 This file is the shared plan for Tinkerway. Rinas plans with Claude (Claude Duet) and builds with Amp Code. Both read this file, and the repo is the source of truth.
 
@@ -32,7 +32,7 @@ The first goal is a version Rinas uses and enjoys every day. Other people come a
 | 11 Dec 2026 | Capture a thought, nest it, read the original (retired Tauri v1) | #4 |
 | Before 11 Dec | Capture a thought, then read it back: encrypted vault, Keychain key (retired Tauri v1) | #1 |
 
-Today's app is the native SwiftUI Mac app (`apps/tinkerway-mac`) on `packages/TinkerwayVault`: the whole window is one outline you type into inline (Return for a new row, Tab and Shift-Tab to indent and outdent, arrows to move, titles edited in place, reorder, fold, move to any parent, delete with children promoted), and the original capture text under nodes made from older captures. Quick Capture and the Stream are gone. It also shares one branch with local AI agents through a read-only MCP gatekeeper (Step 3). It has no links, search, export, or backup yet.
+Today's app is the native SwiftUI Mac app (`apps/tinkerway-mac`) on `packages/TinkerwayVault`: the whole window is one outline you type into inline (Return for a new row, Tab and Shift-Tab to indent and outdent, arrows to move, titles edited in place, reorder, fold, move to any parent, delete with children promoted), and the original capture text under nodes made from older captures. Clicking a row's bullet zooms into that node (⌘] / ⌘[), WorkFlowy-style. Quick Capture and the Stream are gone. It also shares one branch with local AI agents through a read-only MCP gatekeeper (Step 3). It has no links, search, export, or backup yet.
 
 ## Build order
 
@@ -65,6 +65,7 @@ Status values: Not started, In progress, In review, Done. Amp updates the Status
   - 19 Dec: Built. `TinkerwayVault` gained `moveNode(_:to:at:)`, `renameNode(_:to:)` and `deleteNode(_:)` with no change to the `TWTREE 1` layout (spec rows in `docs/vault-format.md` §8, tests on the `nested` fixture). The Mac app opens on the Outline with **New project**, a node menu (rename, new node inside, move up/down, move to, delete), `⌥⌘↑`/`⌥⌘↓` reordering, and a Quick Capture destination menu. Checked end to end on macOS 27 against a scratch vault, including relaunch. Waiting on Rinas to try it on his vault.
   - 24 Dec: Rinas found the app hard to use (two tabs, a separate message box, click-then-type). Reworked it into a plain outliner: the Stream tab, the bottom compose box and the detail pane are gone, and the outline is the whole window. Click a row and type; Return adds a row, Tab/Shift-Tab indent and outdent, arrows move between rows, ⌥⌘↑/↓ reorder, ⌘↑/↓ fold, ⌫ removes an empty row. Typed rows are plain nodes, so existing captures stay immutable. Share with Agents moved to the row menu (⋯ or right-click). No vault or format change. Checked on a macOS 26 satellite against a scratch vault, including relaunch.
   - 24 Dec: Rinas dropped `⌥Space` Quick Capture and said queued captures can go (prototype, no production data). Removed the Quick Capture panel, the global hotkey and its Settings, and the Carbon dependency. The app no longer creates captures; queued captures stay sealed in the vault but are no longer shown, and nodes from older captures still show their original words.
+  - 25 Dec: Rinas tried three ways to open a node in a clickable prototype (zoom, side panel, open in place) and picked zoom. Clicking a row's bullet, or ⌘], zooms in: the node becomes the page, with a clickable breadcrumb, its title edited in place (Return adds the first child), its original capture, and an AI agents line with Share or Stop Sharing. ⌘[ zooms out one level. Typing keys work the same inside a zoom; Shift-Tab can't move a row out of the zoomed node. Deleting the zoomed node falls back to its parent, and the app reopens where you were zoomed. Notes on a node, tool cards and recent agent reads are left out for now. No vault or format change.
 
 ### Step 3: Single-branch local MCP gatekeeper (v0.1 · Track 1B)
 
@@ -167,6 +168,7 @@ These wait until Rinas has used the v0.1 Mac loop in daily work, so the details 
 
 | Date | Decision |
 | --- | --- |
+| 25 Dec 2026 | Clicking a node's bullet zooms into it (WorkFlowy-style), over a side panel or opening it in place (Rinas) |
 | 24 Dec 2026 | Drop `⌥Space` Quick Capture; queued captures are no longer shown (prototype, nothing to keep) |
 | 24 Dec 2026 | Drop the Stream tab and the separate message box; the outline is the whole app, and you type into nodes inline like an outliner (Rinas) |
 | 19 Dec 2026 | No format migration before v0.1: Step 5 adds node metadata fields straight to the tree format, Rinas's vault is recreated or converted once with a throwaway script, and `fixtures/vault-v1/` is regenerated. Formal migrations wait until testers have real data |

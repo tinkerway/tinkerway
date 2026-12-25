@@ -155,6 +155,60 @@ final class VaultModelTests: XCTestCase {
         XCTAssertEqual(model.forest.last?.children.map(\.id), [book])
     }
 
+    func testZoomShowsOneBranchAndKeepsEditsInsideIt() throws {
+        let model = makeModel()
+        let launch = try XCTUnwrap(model.createNode(title: "Launch"))
+        let copy = try XCTUnwrap(model.createNode(title: "Write copy", under: launch))
+        let draftCopy = try XCTUnwrap(model.createNode(title: "Draft", under: copy))
+        let ship = try XCTUnwrap(model.createNode(title: "Ship", under: launch))
+        let home = try XCTUnwrap(model.createNode(title: "Home"))
+
+        // Zooming into Launch: its children are the top rows, Home is gone,
+        // and the cursor lands on the first child.
+        model.zoom(into: launch)
+        XCTAssertEqual(model.visibleTreeRows.map(\.id), [copy, draftCopy, ship])
+        XCTAssertEqual(model.visibleTreeRows.map(\.depth), [0, 1, 0])
+        XCTAssertEqual(model.selectedID, copy)
+        XCTAssertTrue(model.zoomPath.isEmpty)
+
+        // Shift-Tab can't leave the zoomed node; one level deeper it can.
+        XCTAssertFalse(model.outdent(nodeID: ship))
+        XCTAssertTrue(model.outdent(nodeID: draftCopy))
+        XCTAssertEqual(model.treeNode(launch)?.children.map(\.id), [copy, draftCopy, ship])
+
+        // New rows land inside the zoomed node, first or last.
+        model.startProject()
+        model.insertRow(after: try XCTUnwrap(model.draft?.id), text: "Celebrate")
+        XCTAssertEqual(model.treeNode(launch)?.children.last?.title, "Celebrate")
+        XCTAssertEqual(model.draft?.parentID, launch)
+        model.outdentRow(try XCTUnwrap(model.draft?.id), text: "")
+        XCTAssertEqual(model.draft?.parentID, launch, "an empty row can't leave the zoom either")
+        model.insertFirstChild(title: "Launch day")
+        XCTAssertEqual(model.treeNode(launch)?.title, "Launch day")
+        XCTAssertEqual(model.draft?.index, 0)
+
+        // Zooming into an empty node opens a row to type into; the breadcrumb
+        // lists its parents, and zooming out puts the cursor on it.
+        model.zoom(into: ship)
+        XCTAssertEqual(model.zoomPath.map(\.id), [launch])
+        XCTAssertEqual(model.draft?.parentID, ship)
+        XCTAssertEqual(model.selectedID, model.draft?.id)
+        model.zoomOut()
+        XCTAssertEqual(model.zoomID, launch)
+        XCTAssertNil(model.draft)
+        XCTAssertEqual(model.selectedID, ship)
+
+        // Deleting the zoomed node falls back to its closest parent.
+        model.zoom(into: copy)
+        XCTAssertTrue(model.delete(nodeID: copy))
+        XCTAssertEqual(model.zoomID, launch)
+
+        // Revealing a node outside the zoom shows the whole outline.
+        model.reveal(nodeID: home)
+        XCTAssertNil(model.zoomID)
+        XCTAssertEqual(model.selectedID, home)
+    }
+
     func testUnlockFailureIsReportedCleanly() {
         let failedModel = VaultModel(
             vaultRoot: URL(fileURLWithPath: "/tmp/missing-key-vault"),

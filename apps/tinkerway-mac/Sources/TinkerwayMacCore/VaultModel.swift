@@ -36,8 +36,6 @@ public struct VisibleTreeRow: Identifiable, Equatable, Sendable {
     public let siblingIndex: Int
     public let siblingCount: Int
 
-    public var canIndent: Bool { previousSiblingID != nil }
-    public var canOutdent: Bool { parentID != nil }
     public var canMoveUp: Bool { siblingIndex > 0 }
     public var canMoveDown: Bool { siblingIndex < siblingCount - 1 }
 }
@@ -88,6 +86,9 @@ public final class VaultModel {
     public private(set) var selectedID: NodeID?
     public private(set) var focusRequest: Int = 0
     public private(set) var draft: OutlineDraft?
+    /// The node the outline is zoomed into: it heads the page and its
+    /// children are the outline's top rows. Nil shows the whole outline.
+    public private(set) var zoomID: NodeID?
     public var lastActionError: String?
 
     private var vault: (any VaultBacking)?
@@ -141,12 +142,17 @@ public final class VaultModel {
     public func reload() {
         guard let vault else { return }
         streamItems = vault.stream()
+        let zoomTrail = zoomID.flatMap { id in ancestorIDs(of: id, in: forest).map { $0 + [id] } } ?? []
         do {
             forest = try vault.forest()
         } catch {
             lastActionError = String(describing: error)
         }
-        // Forget references to nodes that no longer exist (deleted).
+        // Forget references to nodes that no longer exist (deleted). A zoom
+        // into a deleted node falls back to its closest remaining parent.
+        if let id = zoomID, findNode(id, in: forest) == nil {
+            zoomID = zoomTrail.last { findNode($0, in: forest) != nil }
+        }
         if let parent = draft?.parentID, findNode(parent, in: forest) == nil { draft = nil }
         if let id = selectedID, id != draft?.id, findNode(id, in: forest) == nil { selectedID = nil }
     }
@@ -170,10 +176,56 @@ public final class VaultModel {
     }
 
     /// The outline as shown: expanded nodes in order, plus the draft row.
+    /// When zoomed, the zoomed node's children are the top rows.
     public var visibleTreeRows: [VisibleTreeRow] {
         var rows: [VisibleTreeRow] = []
-        appendRows(from: forest, depth: 0, parentID: nil, grandparentID: nil, into: &rows)
+        appendRows(from: children(of: zoomID), depth: 0, parentID: zoomID,
+                   grandparentID: zoomID.flatMap { treeNode($0)?.parentID }, into: &rows)
         return rows
+    }
+
+    /// The zoomed node's parents, top first, for the breadcrumb.
+    public var zoomPath: [TreeNode] {
+        guard let zoomID, let trail = ancestorIDs(of: zoomID, in: forest) else { return [] }
+        return trail.compactMap(treeNode)
+    }
+
+    // MARK: - Zoom
+
+    /// Make `nodeID` the page: its children become the outline. The cursor
+    /// goes to its first child, or to a new empty row when it has none.
+    public func zoom(into nodeID: NodeID) {
+        guard let node = treeNode(nodeID) else { return }
+        draft = nil
+        zoomID = nodeID
+        if let first = node.children.first {
+            focus(first.id)
+        } else {
+            startDraft(under: nodeID, at: 0)
+        }
+    }
+
+    /// Zoom out one level, with the cursor on the node just left.
+    public func zoomOut() {
+        guard let zoomID else { return }
+        draft = nil
+        self.zoomID = treeNode(zoomID)?.parentID
+        focus(zoomID)
+    }
+
+    /// Show the whole outline (the breadcrumb's first item).
+    public func zoomToTop() {
+        guard let zoomID else { return }
+        draft = nil
+        self.zoomID = nil
+        reveal(nodeID: zoomID)
+    }
+
+    /// Return in the zoomed node's title: save it and open a first child.
+    public func insertFirstChild(title: String) {
+        guard let zoomID else { return }
+        commitTitle(zoomID, title)
+        startDraft(under: zoomID, at: 0)
     }
 
     /// The sealed capture behind a node made from a capture, when its words
@@ -196,9 +248,10 @@ public final class VaultModel {
         focus(next.id)
     }
 
-    /// Open an empty top-level row at the end of the outline.
+    /// Open an empty row at the end of the outline's top level (the zoomed
+    /// node's children when zoomed).
     public func startProject() {
-        startDraft(under: nil, at: forest.count)
+        startDraft(under: zoomID, at: children(of: zoomID).count)
     }
 
     /// The cursor entered row `id` (a click, or `focusRequest`). An empty
@@ -268,7 +321,7 @@ public final class VaultModel {
     /// Shift-Tab in row `id`: save it and move it out to just after its parent.
     public func outdentRow(_ id: NodeID, text: String) {
         if var next = draft, next.id == id {
-            guard let parentID = next.parentID,
+            guard let parentID = next.parentID, parentID != zoomID,
                   let parent = visibleTreeRows.first(where: { $0.id == parentID }) else { return }
             next.parentID = parent.parentID
             next.index = parent.siblingIndex + 1
@@ -351,7 +404,7 @@ public final class VaultModel {
         guard perform({ try $0.deleteNode(nodeID) }) else { return false }
         if let neighbor {
             focus(neighbor)
-        } else if let first = forest.first {
+        } else if let first = visibleTreeRows.first(where: { !$0.isDraft }) {
             focus(first.id)
         }
         return true
@@ -398,7 +451,7 @@ public final class VaultModel {
     public func outdent(nodeID: NodeID) -> Bool {
         let rows = visibleTreeRows
         guard let row = rows.first(where: { $0.id == nodeID && !$0.isDraft }),
-              let parentID = row.parentID,
+              let parentID = row.parentID, parentID != zoomID,
               let parent = rows.first(where: { $0.id == parentID }),
               perform({ try $0.moveNode(nodeID, to: row.grandparentID, at: parent.siblingIndex + 1) }) else {
             return false
@@ -429,8 +482,13 @@ public final class VaultModel {
         }
     }
 
-    /// Expand the path to `nodeID` and put the cursor in it.
+    /// Expand the path to `nodeID` and put the cursor in it, zooming out to
+    /// the whole outline when it sits outside the zoomed node.
     public func reveal(nodeID: NodeID) {
+        if let zoomID, !(ancestorIDs(of: nodeID, in: forest) ?? []).contains(zoomID) {
+            draft = nil
+            self.zoomID = nil
+        }
         if let ancestorIDs = ancestorIDs(of: nodeID, in: forest) {
             for ancestor in ancestorIDs {
                 collapsedIDs.remove(ancestor)

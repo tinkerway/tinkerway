@@ -133,6 +133,7 @@ struct MainView: View {
             keyHint("↑↓", "move")
             keyHint("⌥⌘↑↓", "reorder")
             keyHint("⌘↑↓", "fold")
+            keyHint("⌘] ⌘[", "zoom")
             Spacer()
         }
         .padding(.horizontal, 18)
@@ -199,12 +200,21 @@ struct MainView: View {
 private struct OutlineView: View {
     @Bindable var model: VaultModel
     var onRequest: (NodeRequest) -> Void
+    /// Where the outline was zoomed, so a relaunch opens in the same place.
+    @AppStorage("outlineZoomNodeID") private var savedZoomID = ""
 
     var body: some View {
         let rows = model.visibleTreeRows
+        let zoomed = model.zoomID.flatMap(model.treeNode)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if let zoomed {
+                        ZoomHeader(model: model, node: zoomed)
+                            .id(zoomed.id)
+                            .padding(.bottom, 12)
+                    }
+
                     VStack(alignment: .leading, spacing: 1) {
                         ForEach(rows) { row in
                             OutlineRowView(row: row, model: model, onRequest: onRequest)
@@ -213,7 +223,9 @@ private struct OutlineView: View {
                     }
 
                     if rows.isEmpty {
-                        Text("Your outline is empty. Start with a project, then press Return to add the next line.")
+                        Text(zoomed == nil
+                             ? "Your outline is empty. Start with a project, then press Return to add the next line."
+                             : "Nothing inside yet. Press Return in the title, or add an item.")
                             .font(.callout)
                             .foregroundStyle(Theme.muted)
                             .padding(.horizontal, 8)
@@ -225,7 +237,7 @@ private struct OutlineView: View {
                             Image(systemName: "plus")
                                 .font(.system(size: 10, weight: .semibold))
                                 .frame(width: 18, height: 18)
-                            Text("New project")
+                            Text(zoomed == nil ? "New project" : "New item")
                                 .font(.system(size: 13))
                         }
                         .foregroundStyle(Theme.muted)
@@ -234,7 +246,7 @@ private struct OutlineView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Add a top-level row and start typing")
+                    .help(zoomed == nil ? "Add a top-level row and start typing" : "Add a row inside and start typing")
                 }
                 .padding(.horizontal, 22)
                 .padding(.vertical, 16)
@@ -247,8 +259,16 @@ private struct OutlineView: View {
                 }
             }
             .onAppear {
-                // An empty outline starts with the cursor in its first row.
-                if model.forest.isEmpty, model.draft == nil { model.startProject() }
+                if model.zoomID == nil, let id = NodeID(savedZoomID), model.treeNode(id) != nil {
+                    model.zoom(into: id)
+                } else if model.forest.isEmpty, model.draft == nil {
+                    // An empty outline starts with the cursor in its first row.
+                    model.startProject()
+                }
+            }
+            .onChange(of: model.zoomID) { _, id in
+                savedZoomID = id?.rawValue ?? ""
+                proxy.scrollTo(model.selectedID)
             }
         }
     }
@@ -261,6 +281,7 @@ private struct OutlineRowView: View {
     @Environment(AgentGatekeeper.self) private var gatekeeper
     @State private var text: String
     @State private var isHovered = false
+    @State private var isBulletHovered = false
 
     init(row: VisibleTreeRow, model: VaultModel, onRequest: @escaping (NodeRequest) -> Void) {
         self.row = row
@@ -278,8 +299,8 @@ private struct OutlineRowView: View {
 
                 OutlineTitleField(
                     text: $text,
-                    placeholder: row.isDraft ? (row.depth == 0 ? "Project name" : "Type here") : "",
-                    isProminent: row.depth == 0,
+                    placeholder: row.isDraft ? (row.parentID == nil ? "Project name" : "Type here") : "",
+                    isProminent: row.parentID == nil,
                     wantsFocus: isSelected,
                     focusRequest: model.focusRequest,
                     onFocus: { model.beginEditing(row.id) },
@@ -319,7 +340,7 @@ private struct OutlineRowView: View {
                         .lineLimit(6)
                         .textSelection(.enabled)
                 }
-                .padding(.leading, 24)
+                .padding(.leading, 38)
                 .padding(.bottom, 2)
                 .help("Original capture. Captures never change; only the title above does.")
             }
@@ -340,25 +361,46 @@ private struct OutlineRowView: View {
         .onChange(of: row.title) { _, title in text = title }
     }
 
-    @ViewBuilder
+    /// A fold arrow for rows with children, then the bullet that zooms in.
     private var disclosure: some View {
-        if row.hasChildren {
+        HStack(spacing: 0) {
+            if row.hasChildren {
+                Button {
+                    model.toggleCollapse(nodeID: row.id)
+                } label: {
+                    Image(systemName: row.isCollapsed ? "chevron.right" : "chevron.down")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(Theme.muted)
+                        .frame(width: 14, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(row.isCollapsed ? "Expand (⌘↓)" : "Collapse (⌘↑)")
+            } else {
+                Color.clear.frame(width: 14, height: 20)
+            }
+
             Button {
-                model.toggleCollapse(nodeID: row.id)
+                // Save the title being typed before the page changes.
+                NSApp.keyWindow?.makeFirstResponder(nil)
+                model.zoom(into: row.id)
             } label: {
-                Image(systemName: row.isCollapsed ? "chevron.right" : "chevron.down")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(Theme.slate)
-                    .frame(width: 18, height: 18)
-                    .contentShape(Rectangle())
+                ZStack {
+                    if row.isCollapsed {
+                        Circle().fill(Theme.horizon).frame(width: 14, height: 14)
+                    }
+                    Circle()
+                        .fill(row.isDraft ? Theme.accent.opacity(0.6) : Theme.slate.opacity(0.75))
+                        .frame(width: 6, height: 6)
+                }
+                .frame(width: 20, height: 20)
+                .background(isBulletHovered && !row.isDraft ? Theme.horizon.opacity(0.6) : .clear, in: Circle())
+                .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help(row.isCollapsed ? "Expand (⌘↓)" : "Collapse (⌘↑)")
-        } else {
-            Circle()
-                .fill(row.isDraft ? Theme.accent.opacity(0.6) : Theme.muted.opacity(0.55))
-                .frame(width: 5, height: 5)
-                .frame(width: 18, height: 18)
+            .disabled(row.isDraft)
+            .onHover { isBulletHovered = $0 }
+            .help("Zoom in (⌘])")
         }
     }
 
@@ -420,6 +462,107 @@ private struct OutlineRowView: View {
                 : RowMenuItem(title: "Share with Agents", startsGroup: true) { gatekeeper.grant(id) },
             RowMenuItem(title: "Delete…", isDestructive: true, startsGroup: true) { onRequest(.delete(id)) },
         ]
+    }
+}
+
+// MARK: - Zoom header
+
+/// Heads a zoomed outline: the way back, the node's title (edited in
+/// place), its original capture, and whether agents can read it.
+private struct ZoomHeader: View {
+    @Bindable var model: VaultModel
+    let node: TreeNode
+    @Environment(AgentGatekeeper.self) private var gatekeeper
+    @State private var title: String
+    @FocusState private var isTitleFocused: Bool
+
+    init(model: VaultModel, node: TreeNode) {
+        self.model = model
+        self.node = node
+        _title = State(initialValue: node.title)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            breadcrumb
+
+            TextField("Title", text: $title)
+                .textFieldStyle(.plain)
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(Theme.ink)
+                .focused($isTitleFocused)
+                .onSubmit { model.insertFirstChild(title: title) }
+                .onChange(of: isTitleFocused) { _, focused in
+                    if !focused { model.commitTitle(node.id, title) }
+                }
+                .onChange(of: node.title) { _, newTitle in title = newTitle }
+                .help("Return adds the first item inside")
+
+            if let captured = model.capturedText(for: node.id) {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "quote.opening")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Theme.muted)
+                        .padding(.top, 3)
+                    Text(captured)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.slate)
+                        .textSelection(.enabled)
+                }
+                .help("Original capture. Captures never change; only the title above does.")
+            }
+
+            agentLine
+            Divider().overlay(Theme.horizon).padding(.top, 4)
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private var breadcrumb: some View {
+        HStack(spacing: 4) {
+            crumb("Outline") { model.zoomToTop() }
+            ForEach(model.zoomPath, id: \.id) { ancestor in
+                Text("›").foregroundStyle(Theme.muted)
+                crumb(oneLine(ancestor.title)) { model.zoom(into: ancestor.id) }
+            }
+            Spacer()
+        }
+        .font(.system(size: 12))
+        .lineLimit(1)
+    }
+
+    private func crumb(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label).foregroundStyle(Theme.slate)
+        }
+        .buttonStyle(.plain)
+        .help("Zoom out to here (⌘[ goes up one level)")
+    }
+
+    private var agentLine: some View {
+        let id = node.id
+        let shared = gatekeeper.grantedBranch.map { "“\(oneLine($0.title))”" }
+        let inherited = gatekeeper.isShared(id) && gatekeeper.grantedNodeID != id
+        return HStack(spacing: 8) {
+            Image(systemName: gatekeeper.isShared(id) ? "antenna.radiowaves.left.and.right" : "lock.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(gatekeeper.isShared(id) ? Theme.accent : Theme.muted)
+            Text(gatekeeper.grantedNodeID == id
+                 ? "Shared with agents, read-only: this node and everything under it."
+                 : inherited
+                     ? "Agents can read this as part of \(shared ?? "the shared branch"), read-only."
+                     : shared.map { "Agents can't see this. You're sharing \($0)." } ?? "Agents can't see this.")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.slate)
+            if gatekeeper.grantedNodeID == id {
+                StopSharingButton(gatekeeper: gatekeeper)
+            } else if !inherited {
+                Button(gatekeeper.grantedNodeID == nil ? "Share with Agents" : "Share This Instead") {
+                    gatekeeper.grant(id)
+                }
+                .controlSize(.small)
+            }
+        }
     }
 }
 

@@ -17,6 +17,21 @@ struct TinkerwayMacApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 920, height: 640)
+        .commands {
+            CommandMenu("Outline") {
+                // Ending the edit first saves the title being typed.
+                Button("Zoom In") {
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                    if let id = coordinator.model.selectedID { coordinator.model.zoom(into: id) }
+                }
+                .keyboardShortcut("]", modifiers: .command)
+                Button("Zoom Out") {
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                    coordinator.model.zoomOut()
+                }
+                .keyboardShortcut("[", modifiers: .command)
+            }
+        }
 
         MenuBarExtra("Tinkerway", systemImage: "point.3.connected.trianglepath.dotted") {
             Button("Open Tinkerway") {
